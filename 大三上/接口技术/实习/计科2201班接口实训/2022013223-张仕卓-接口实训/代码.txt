@@ -1,0 +1,955 @@
+.MODEL TINY
+EXTRN	InitKeyDisplay:NEAR, Display8:NEAR, GetBCDKey:NEAR
+EXTRN F1:BYTE
+
+.STACK 100
+.DATA
+
+ ;8255
+COM_8255 EQU 0273H  ; 8255控制口
+PA_8255  EQU 0270H  ; A口：输出（数码管段码）
+PB_8255  EQU 0271H  ; B口：输出（数码管位选）
+PC_8255  EQU 0272H  ; C口：拨码开关输入
+
+
+; LCD液晶显示所用的量
+WR_COM_AD_L     EQU 0264H ; 写左半屏指令地址
+WR_COM_AD_R     EQU 0260H ; 写右半屏指令地址
+WR_DATA_AD_L    EQU 0266H ; 写左半屏数据地址
+WR_DATA_AD_R    EQU 0262H ; 写右半屏数据地址
+RD_BUSY_AD      EQU 0261H ; 查忙地址
+RD_DATA_AD      EQU 0263H ; 读数据地址
+X               EQU 0B8H  ; 起始显示行基址
+Y               EQU 040H  ; 起始显示列基址
+FirstLine       EQU 0C0H  ; 起始显示行
+
+; LCD液晶显示需要的字模数据
+
+;/*-- ID:0,字符:"存",ASCII编码:B4E6,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_1 DB 04H,04H,04H,0C4H,34H,0CH,27H,24H,24H,24H,0A4H,64H,24H,06H,04H,00H
+	DB 04H,02H,01H,0FFH,02H,02H,02H,42H,82H,7FH,02H,02H,02H,03H,02H,00H
+
+;/*-- ID:1,字符:"取",ASCII编码:C8A1,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_2 DB 02H,02H,0FEH,92H,92H,92H,0FEH,0BH,0EAH,08H,08H,08H,0C8H,38H,00H,00H
+	DB 10H,30H,1FH,08H,08H,08H,0FFH,40H,20H,1BH,04H,0AH,31H,60H,20H,00H
+
+;/*-- ID:2,字符:"款",ASCII编码:BFEE,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_3 DB 04H,0A4H,0A4H,0A4H,0BFH,0A4H,0B4H,0A6H,14H,08H,0CFH,08H,48H,28H,18H,00H
+	DB 22H,12H,4AH,82H,7EH,02H,8AH,52H,22H,18H,07H,18H,60H,0C0H,40H,00H
+
+;/*-- ID:3,字符:"超",ASCII编码:B3AC,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_4 DB 40H,48H,48H,0FFH,48H,48H,82H,42H,3EH,02H,22H,42H,3FH,02H,00H,00H
+	DB 40H,3FH,10H,1FH,22H,42H,40H,5FH,51H,51H,51H,51H,5FH,60H,20H,00H
+
+;/*-- ID:4,字符:"额",ASCII编码:B6EE,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_5 DB 10H,8CH,44H,0B5H,26H,0A4H,74H,0CH,02H,0F2H,1AH,0D6H,12H,0FBH,12H,00H
+	DB 10H,08H,0FCH,4AH,49H,4AH,7CH,08H,80H,4FH,20H,1FH,20H,4FH,0C0H,00H
+
+;/*-- ID:5,字符:"限",ASCII编码:CFDE,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_6 DB 00H,0FEH,02H,22H,0DAH,06H,00H,0FEH,92H,92H,92H,92H,0FFH,02H,00H,00H
+	DB 00H,0FFH,08H,10H,08H,07H,00H,0FFH,42H,24H,08H,14H,22H,61H,20H,00H
+
+;/*-- ID:6,字符:"请",ASCII编码:C7EB,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_7 DB 20H,22H,0ECH,00H,20H,22H,0AAH,0AAH,0AAH,0BFH,0AAH,0AAH,0EBH,0A2H,20H,00H
+	DB 00H,00H,7FH,20H,10H,00H,0FFH,0AH,0AH,0AH,4AH,8AH,7FH,00H,00H,00H
+
+;/*-- ID:7,字符:"输",ASCII编码:CAE4,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_8 DB 88H,68H,1FH,0C8H,0CH,28H,90H,0A8H,0A6H,0A1H,26H,28H,10H,0B0H,10H,00H
+	DB 09H,09H,05H,0FFH,05H,00H,0FFH,0AH,8AH,0FFH,00H,1FH,80H,0FFH,00H,00H
+
+;/*-- ID:8,字符:"入",ASCII编码:C8EB,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_9 DB 00H,00H,00H,00H,00H,01H,0E2H,1CH,0E0H,00H,00H,00H,00H,00H,00H,00H
+	DB 80H,40H,20H,10H,0CH,03H,00H,00H,00H,03H,0CH,30H,40H,0C0H,40H,00H
+
+;/*-- ID:9,字符:"金",ASCII编码:BDF0,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_10 DB 80H,80H,40H,20H,50H,48H,44H,0C3H,44H,68H,50H,20H,40H,0C0H,40H,00H
+	DB 00H,40H,40H,4AH,52H,62H,42H,7FH,42H,62H,52H,4AH,60H,40H,00H,00H
+
+;/*-- ID:10,字符:"余",ASCII编码:D3E0,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_11 DB 80H,80H,40H,20H,50H,48H,44H,0C3H,44H,48H,50H,20H,40H,0C0H,40H,00H
+	DB 00H,40H,22H,12H,1AH,42H,82H,7FH,02H,02H,0AH,13H,32H,60H,00H,00H
+
+;/*-- ID:11,字符:"不",ASCII编码:B2BB,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_12 DB 02H,02H,02H,02H,02H,82H,42H,0F2H,0EH,42H,82H,02H,02H,03H,02H,00H
+	DB 00H,08H,04H,02H,01H,00H,00H,0FFH,00H,00H,00H,01H,03H,06H,00H,00H
+
+;/*-- ID:12,字符:"足",ASCII编码:D7E3,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_13 DB 00H,00H,00H,0FEH,42H,42H,42H,0C2H,42H,42H,42H,0FFH,02H,00H,00H,00H
+	DB 80H,40H,20H,1EH,20H,40H,40H,7FH,44H,44H,44H,46H,44H,60H,20H,00H
+
+;/*-- ID:13,字符:"密",ASCII编码:C3DC,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_14 DB 10H,4CH,24H,04H,0F4H,84H,4DH,56H,24H,24H,14H,84H,24H,54H,0CH,00H
+	DB 00H,01H,0FDH,41H,40H,41H,41H,7FH,41H,41H,41H,41H,0FCH,00H,00H,00H
+
+;/*-- ID:14,字符:"码",ASCII编码:C2EB,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_15 DB 02H,82H,0F2H,4EH,43H,0E2H,42H,0FAH,02H,02H,02H,0FFH,02H,80H,00H,00H
+	DB 01H,00H,7FH,20H,20H,7FH,08H,09H,09H,09H,0DH,49H,81H,7FH,01H,00H
+
+;/*-- ID:15,字符:"错",ASCII编码:B4ED,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_16 DB 80H,40H,70H,0CFH,48H,48H,48H,48H,7FH,48H,48H,7FH,0C8H,68H,40H,00H
+	DB 00H,02H,02H,7FH,22H,12H,00H,0FFH,49H,49H,49H,49H,0FFH,01H,00H,00H
+
+;/*-- ID:16,字符:"误",ASCII编码:CEF3,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_17 DB 40H,42H,0C4H,0CH,00H,40H,5EH,52H,52H,0D2H,52H,52H,5FH,42H,00H,00H
+	DB 00H,00H,7FH,20H,12H,82H,42H,22H,1AH,07H,1AH,22H,42H,0C3H,42H,00H
+
+;/*-- ID:17,字符:"卡",ASCII编码:BFA8,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_18 DB 40H,40H,40H,40H,40H,40H,0FFH,44H,44H,44H,46H,44H,40H,60H,40H,00H
+	DB 00H,00H,00H,00H,00H,00H,0FFH,00H,02H,04H,0CH,18H,00H,00H,00H,00H
+
+;/*-- ID:18,字符:"可",ASCII编码:BFC9,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_19 DB 02H,02H,02H,0F2H,12H,12H,12H,12H,0FAH,12H,02H,0FEH,02H,03H,02H,00H
+	DB 00H,00H,00H,0FH,04H,04H,04H,04H,0FH,40H,80H,7FH,00H,00H,00H,00H
+
+;/*-- ID:19,字符:"用",ASCII编码:D3C3,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_20 DB 00H,00H,0FEH,22H,22H,22H,22H,0FEH,22H,22H,22H,22H,0FFH,02H,00H,00H
+	DB 80H,60H,1FH,02H,02H,02H,02H,7FH,02H,02H,42H,82H,7FH,00H,00H,00H
+
+;/*-- ID:0,字符:"正",ASCII编码:D5FD,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_21 DB 00H,02H,02H,0C2H,02H,02H,02H,0FEH,82H,82H,82H,0C2H,83H,02H,00H,00H
+    DB 40H,40H,40H,7FH,40H,40H,40H,7FH,40H,40H,40H,40H,40H,60H,40H,00H
+
+;/*-- ID:1,字符:"确",ASCII编码:C8B7,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+Line1_22 DB 04H,84H,0E4H,9CH,84H,0C6H,24H,0F0H,28H,27H,0F4H,2CH,24H,0F0H,20H,00H
+    DB 01H,00H,7FH,20H,20H,0BFH,40H,3FH,09H,09H,7FH,09H,89H,0FFH,00H,00H
+
+
+;/*-- ID:20,字符:"０",ASCII编码:A3B0,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num0 DB 00H,00H,00H,00H,0F0H,0F8H,0CH,04H,04H,04H,0CH,0F8H,0F0H,00H,00H,00H
+	DB 00H,00H,00H,00H,0FH,1FH,30H,20H,20H,20H,30H,1FH,0FH,00H,00H,00H
+
+;/*-- ID:21,字符:"１",ASCII编码:A3B1,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num1 DB 00H,00H,00H,00H,00H,00H,08H,0F8H,0FCH,00H,00H,00H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,00H,00H,20H,3FH,3FH,20H,00H,00H,00H,00H,00H,00H
+
+;/*-- ID:22,字符:"２",ASCII编码:A3B2,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num2 DB 00H,00H,00H,00H,30H,38H,0CH,04H,04H,0CH,0F8H,0F0H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,20H,30H,38H,2CH,26H,23H,21H,38H,00H,00H,00H,00H
+
+;/*-- ID:23,字符:"３",ASCII编码:A3B3,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num3 DB 00H,00H,00H,00H,10H,18H,0CH,84H,84H,0CCH,78H,30H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,08H,18H,30H,20H,20H,31H,1FH,0EH,00H,00H,00H,00H
+
+;/*-- ID:24,字符:"４",ASCII编码:A3B4,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num4 DB 00H,00H,00H,00H,80H,0C0H,70H,18H,0FCH,0FEH,00H,00H,00H,00H,00H,00H
+	DB 00H,00H,00H,06H,07H,05H,04H,24H,3FH,3FH,24H,04H,00H,00H,00H,00H
+
+;/*-- ID:25,字符:"５",ASCII编码:A3B5,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num5 DB 00H,00H,00H,00H,0FCH,0FCH,0C4H,44H,44H,0C4H,84H,04H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,08H,18H,30H,20H,20H,30H,1FH,0FH,00H,00H,00H,00H
+
+;/*-- ID:26,字符:"６",ASCII编码:A3B6,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num6 DB 00H,00H,00H,00H,0F0H,0F8H,8CH,44H,44H,0CCH,98H,10H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,0FH,1FH,30H,20H,20H,30H,1FH,0FH,00H,00H,00H,00H
+
+;/*-- ID:27,字符:"７",ASCII编码:A3B7,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num7 DB 00H,00H,00H,00H,1CH,0CH,0CH,0CH,0CCH,0ECH,3CH,1CH,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,00H,00H,3CH,3FH,03H,00H,00H,00H,00H,00H,00H,00H
+
+;/*-- ID:28,字符:"８",ASCII编码:A3B8,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num8 DB 00H,00H,00H,00H,30H,78H,0CCH,84H,84H,0CCH,78H,30H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,0EH,1FH,31H,20H,20H,31H,1FH,0EH,00H,00H,00H,00H
+
+;/*-- ID:29,字符:"９",ASCII编码:A3B9,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+num9 DB 00H,00H,00H,00H,0F0H,0F8H,0CH,04H,04H,0CH,0F8H,0F0H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,08H,19H,33H,22H,22H,33H,1FH,0FH,00H,00H,00H,00H
+
+
+;/*-- ID:30,字符:"．",ASCII编码:A3AE,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+point DB 00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H
+	DB 00H,00H,30H,78H,78H,30H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H
+;/*-- ID:31,字符:"：",ASCII编码:A3BA,对应字:宽x高=16x16,画布:宽W=16 高H=16,共32字节*/
+dpoint DB 00H,00H,00H,00H,80H,0C0H,0C0H,80H,00H,00H,00H,00H,00H,00H,00H,00H
+	DB 00H,00H,00H,00H,31H,7BH,7BH,31H,00H,00H,00H,00H,00H,00H,00H,00H
+
+
+SEG_TAB DB 0C0H, 0F9H, 0A4H, 0B0H, 99H, 92H, 82H, 0F8H  ; 0~7
+        DB 080H, 90H, 88H, 83H, 0C6H, 0A1H, 86H, 8EH   ; 8, 9, A-F
+
+CARD_TABLE DB 01H, 02H, 03H, 04H, 05H, 06H   ; 卡号表
+BALANCE_TABLE DB 00H, 01H, 00H, 03H, 00H, 20H, 00H, 05H, 00H, 04H, 00H, 06H ; 拆分为高低字节
+PASSWORD_TABLE DB 12H, 34H, 23H, 45H, 34H, 56H, 45H, 67H, 56H, 78H, 67H, 89H   
+
+temp DW 0  ; 存储双字节BCD数
+
+BUFFER DB 8 DUP(0H)     ; 显示缓冲区，初始为不显示
+CARD_NO DB 0             ; 读取的卡号
+BALANCE DW ?             ; 对应的余额
+PASSWORD DW ?
+.CODE
+START:
+    	MOV AX, @DATA
+    	MOV DS, AX
+    	MOV ES, AX
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime
+    	; 初始化8255：A口输出，B口输出，C口输入
+    	MOV DX, COM_8255
+    	MOV AL, 10001001B      ; A口输出，B口输出
+    	OUT DX, AL            
+    	CALL CLEAR_DISPLAY
+    
+MAIN_LOOP:
+    	; 读取拨码开关，D7位作为标志位
+    	MOV DX, PC_8255     ; 读取C口（拨码开关输入）
+    	IN AL, DX
+    	TEST AL, 80H           ; 检查D7标志位
+    	JZ MAIN_LOOP           ; D7 = 0，不处理
+
+    	; 获取卡号（低4位）
+    	AND AL,0FH            ; 保留高4位     
+    	MOV CARD_NO, AL        ; 保存卡号
+
+    	; 查找余额表
+    	LEA SI, CARD_TABLE  ; 卡号表起始地址
+    	LEA DI, BALANCE_TABLE  ; 余额表起始地址
+    	MOV CX, 6              ; 表中卡号个数
+
+FIND_BALANCE:
+    	MOV BL, [SI]           ; 读取卡号表的值
+    	CMP BL, CARD_NO        ; 比较卡号
+    	JE  MATCH_FOUND        ; 匹配成功
+    	INC SI                 ; 下一个卡号
+    	ADD DI,2                 ; 下一个余额
+    	LOOP FIND_BALANCE
+    	TEST CX,0FH
+    	JZ CARD_NOT_FOUND
+    	JMP MAIN_LOOP          ; 未找到，重新读取     
+    	
+CARD_NOT_FOUND:
+    	
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime 
+    	CALL Disline7
+       	CALL DelayTime
+    	JMP MAIN_LOOP          ; 重新读取拨码开关
+
+MATCH_FOUND:
+    	MOV DL, [DI]           ; 读取低字节
+    	MOV DH, [DI+1]         ; 读取高字节
+    	MOV BALANCE, DX        ; 保存为16位余额
+
+
+
+    	; 格式化卡号与余额
+    	CALL FORMAT_CARD_NO
+    	CALL FORMAT_BALANCE
+
+    	; 显示数据
+    	CALL DISPLAY_DATA 
+    	CALL Disline1
+    	CALL Disline2
+    	; 存取款
+    
+    	MOV  DX,PC_8255
+    	IN AL,DX 			;检测PC5,PC6,00不执行
+    	TEST AL,20H    		;01-取款
+    	JNZ WITHDRAW
+    	TEST AL,40H			 ;10-存款
+    	JNZ DEPOSIT
+    	JMP MAIN_LOOP          ; 回到主循环
+    	
+RESET PROC NEAR
+
+	MOV DX,PC_8255
+	IN AL,DX
+	TEST AL,10H
+	JZ MAIN_LOOP
+	RET
+ENDP RESET 
+; 存款操作
+DEPOSIT PROC NEAR
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime 
+    	CALL Disline3
+   
+   	    CALL INPUT  
+   	    
+        ; 读取并验证输入金额
+	    MOV DX, temp            ; 获取存款金额
+	    MOV AX, DX             ; 将金额存入 AX
+	    CMP AX, 500H              ; 检查金额是否超过500
+
+	    JG  EXCEED_LIMIT         ; 如果超过500，触发超额报警    
+	
+            
+        
+	    ; 更新变量
+s1:	    MOV AX,temp
+	    ADD BALANCE, AX         
+	    CALL FORMAT_BALANCE
+	    MOV CX,300
+dis_loop:
+            PUSH CX
+	    CALL DISPLAY_DATA 
+	    POP CX
+	    LOOP dis_loop
+RESET_LOOP:
+	    CALL RESET
+	    JMP RESET_LOOP
+DEPOSIT ENDP 
+
+; 取款操作
+WITHDRAW PROC FAR
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime 
+    	CALL Disline3
+
+	    CALL INPUT
+	    ; 获取当前余额
+	    MOV DX, BALANCE          ; 获取当前余额
+	    MOV AX, temp            ; 获取取款金额
+	    CMP DX, AX               ; 如果余额<金额
+	    JL  INSUFFICIENT_BALANCE ; 如果余额不足，触发余额不足报警
+	    ; 检查取款金额是否超过500
+	    CMP AX, 500H
+	    JG  EXCEED_LIMIT         ; 如果超过500，触发超额报警    
+	         
+s2:	    ; 更新变量
+	    MOV AX, temp            ; 获取取款金额
+	    SUB BALANCE, AX
+	   
+	    CALL FORMAT_BALANCE
+	    MOV CX,300
+dis_loop1:
+            PUSH CX
+	    CALL DISPLAY_DATA 
+	    POP CX
+	    LOOP dis_loop1
+RESET_LOOP1:
+	    CALL RESET
+	    JMP RESET_LOOP1	                ; 返回主循环
+WITHDRAW ENDP
+
+
+; 公共超额处理
+EXCEED_LIMIT PROC NEAR 
+	; 触发超额报警并进入密码验证
+    	CALL ALARM               ; 触发报警
+    	CALL PASSWORD_VERIFY     ; 进行密码验证
+      
+      	RET     
+ENDP EXCEED_LIMIT
+;密码验证  
+PASSWORD_VERIFY PROC NEAR
+    
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime 
+    	CALL Disline5  
+    	CALL INPUT_P
+	JMP tes
+PASSWORD_CORRECT PROC NEAR
+    	; 密码验证通过，允许操作 
+    	
+    	CALL LCD_INIT  ; 液晶初始化
+    	;CALL DelayTime 
+    	CALL Disline8
+    	CALL DelayTime
+    	MOV DX,COM_8255
+    	MOV AL,10001001B
+    	OUT DX,AL
+    	MOV DX,PC_8255
+    	IN AL,DX
+    	TEST AL,20H
+    	JZ s1    ;存款
+    	JNZ s2 	  ;取款
+   RET
+ENDP PASSWORD_CORRECT
+tes:    MOV DI,PASSWORD		 ;读取用户输入的密码
+    	; 验证密码是否正确 
+    	CMP DI, 1              ; 比较输入的密码与预设密码
+    	JE  PASSWORD_CORRECT      ; 密码正确，执行更新
+    	CALL PASSWORD_ERROR       ; 密码错误，触发错误处理
+
+PASSWORD_ERROR:
+    	; 密码错误，清空显示并触发报警
+  
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime 
+    	CALL Disline6
+    	CALL DelayTime 
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime 
+    	CALL Disline5
+    	CALL INPUT_P	
+    	
+    	JMP tes
+	RET
+PASSWORD_VERIFY ENDP
+
+INSUFFICIENT_BALANCE PROC NEAR 
+	; 余额不足，触发报警
+    	CALL ALARM
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL DelayTime 
+    	CALL Disline4
+    	CALL DelayTime
+    	JMP WITHDRAW
+    	CALL LCD_INIT  ; 液晶初始化
+    	CALL Disline3
+    	CALL DelayTime
+
+    
+    	RET
+ENDP INSUFFICIENT_BALANCE
+;键盘输入
+INPUT PROC NEAR
+    	CALL InitKeyDisplay  ; 初始化键盘、数码管控制器
+    	MOV F1, 0            ; 清除显示，准备接收按键输入
+
+START1:
+    	; 接收四个按键并存储到temp
+    	LEA DI, temp        ; temp地址传递给DI寄存器
+    	MOV CX, 4           ; 按键次数为4（4位数）
+    	CALL GetBCDKey       ; 获取4位数字并存储到temp
+  	
+    	; 显示存储的结果
+    	LEA SI, temp        ; 获取temp的地址            ; 4位数字
+
+    	CALL Display8        ; 显示输入的数字
+
+RET
+
+ENDP INPUT 
+
+INPUT_P PROC NEAR
+    	CALL InitKeyDisplay  ; 初始化键盘、数码管控制器
+    	MOV F1, 0            ; 清除显示，准备接收按键输入
+
+START2:
+    	; 接收四个按键并存储到temp
+    	LEA DI, PASSWORD        ; temp地址传递给DI寄存器
+    	MOV CX, 4           ; 按键次数为4（4位数）
+    	CALL GetBCDKey       ; 获取4位数字并存储到temp
+  	
+    	; 显示存储的结果
+    	LEA SI, PASSWORD        ; 获取temp的地址            ; 4位数字
+
+    	CALL Display8        ; 显示输入的数字
+
+RET
+
+ENDP INPUT_P
+; 格式化卡号 (左4位)
+FORMAT_CARD_NO PROC NEAR
+    	LEA SI, BUFFER+3         ; 指向BUFFER首地址
+    	MOV AL, 0              ; 清零左4位
+    	MOV AL, CARD_NO        ; 取卡号
+    	MOV CX,4
+CARD_LOOP:             
+    	AND AL, 0FH            ; 取最低BCD位
+    	CALL BCD_TO_SEG        ; 转换为七段码
+   	 MOV [SI], AL           ; 存入缓冲区
+    	DEC SI
+    	SHL AL, 4              ; 处理下一个高位BCD
+    	LOOP CARD_LOOP
+    	RET
+FORMAT_CARD_NO ENDP
+
+
+; 格式化余额 (右4位)
+FORMAT_BALANCE PROC NEAR
+    	LEA SI, BUFFER+7       ; 指向BUFFER的右4位
+    	MOV DX, BALANCE        ; 取余额
+    	MOV CX, 4              ; 转换4位BCD数
+
+FORMAT_LOOP:
+    	MOV AL, DL             ; 取最低BCD位
+   	 AND AL, 0FH
+    	CALL BCD_TO_SEG        ; 转换为七段码
+    	MOV [SI], AL           ; 存入缓冲区
+    	DEC SI
+    	SHR DX, 4              ; 处理下一个高位BCD
+   	 LOOP FORMAT_LOOP
+    	RET
+FORMAT_BALANCE ENDP
+
+; 转换BCD到七段码
+BCD_TO_SEG PROC NEAR
+    	LEA BX, SEG_TAB        ; 查找表
+    	XLAT                   ; 转换为七段码
+    	RET
+BCD_TO_SEG ENDP
+
+; 显示数据
+DISPLAY_DATA PROC NEAR
+    	MOV AH, 0FEH            ; 初始化位选，高电平选择最右侧数码管
+    	LEA SI, BUFFER+7       ; 指向BUFFER最后一位
+    	MOV CX, 8              ; 循环8次，显示8个数码管
+
+SHOW_LOOP:
+    	; 2. 输出当前段码数据
+    	MOV AL, [SI]           ; 读取BUFFER数据
+    	MOV DX, PA_8255        ; 段码输出端口
+    	OUT DX, AL
+
+    	; 3. 输出位选信号，点亮当前数码管
+    	MOV AL, AH             ; 位选信号（仅当前数码管有效）
+    	MOV DX, PB_8255        ; 位选端口
+    	OUT DX, AL
+
+    	; 4. 延时（确保视觉暂留）
+    	CALL DL1  
+    
+    	; 1. 清除位选信号，防止显示残影
+    	MOV DX, PB_8255        ; 位选端口
+    	MOV AL, 0FFH           ; 关闭所有数码管（共阳极：全高电平；共阴极：全低电平）
+    	OUT DX, AL       
+    
+    	; 5. 位选左移，切换到下一数码管
+    	ROL AH, 1              ; 位选左移一位
+    	DEC SI                 ; 指向BUFFER的前一位
+    	LOOP SHOW_LOOP
+    	RET
+DISPLAY_DATA ENDP       
+
+DL1	PROC	NEAR	;延迟子程序
+	PUSH	CX	
+	MOV	CX,400	
+	LOOP	$
+	POP	CX	
+	RET		
+DL1	ENDP	
+	
+
+
+
+CLEAR_DISPLAY PROC NEAR
+    	; 清除显示器的内容
+    	MOV DX, PA_8255  ; PA口输出
+    	MOV AL, 0FFH      ; 清除显示的内容
+    	OUT DX, AL        ; 发送清空命令
+    	RET
+CLEAR_DISPLAY ENDP
+
+
+;开始报警
+ALARM PROC NEAR
+    
+          
+    MOV AL, 07H            
+    OUT DX, AL             
+    
+    CALL DL1           
+
+    RET
+ALARM ENDP
+          
+    
+
+
+;######################################################
+
+; 以下开始均为系统LCD显示函数
+DelayTime PROC NEAR
+        MOV CX, 0
+        LOOP $
+        LOOP $
+        RET
+
+DelayTime ENDP
+DisLine1 PROC NEAR	;存款显示
+ 	LEA SI, num1
+        MOV AL, 1   ; A-起始显示行地址，第2行
+        MOV AH, 16  ; B-起始显示列地址，第32列，以下同
+        CALL WordDISL  ; 左半屏，显示一个字子程序
+        LEA SI, num0
+        MOV AL, 1
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, point
+        MOV AL, 1
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_1  ; 右半屏，显示一个字子程序
+        MOV AL, 1
+        MOV AH, 0
+        CALL WordDISR
+        LEA SI, Line1_3
+        MOV AL, 1
+        MOV AH, 16
+        CALL WordDISR
+        RET	
+ENDP DisLine1
+DisLine2 PROC NEAR  ;01取款
+ 	LEA SI, num0
+        MOV AL, 3   ; A-起始显示行地址，第2行
+        MOV AH, 16  ; B-起始显示列地址，第32列，以下同
+        CALL WordDISL  ; 左半屏，显示一个字子程序
+        LEA SI,num1
+        MOV AL, 3
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, point
+        MOV AL, 3
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_2  ; 右半屏，显示一个字子程序
+        MOV AL, 3
+        MOV AH, 0
+        CALL WordDISR
+        LEA SI, Line1_3
+        MOV AL, 3
+        MOV AH, 16
+        CALL WordDISR
+        RET	
+ENDP DisLine2
+
+DisLine3 PROC NEAR  ;输入金额
+ 	LEA SI, Line1_8
+        MOV AL, 1   ; A-起始显示行地址，第2行
+        MOV AH, 16  ; B-起始显示列地址，第32列，以下同
+        CALL WordDISL  ; 左半屏，显示一个字子程序
+        LEA SI,Line1_9
+        MOV AL, 1
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, Line1_10
+        MOV AL, 1
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_5 ; 右半屏，显示一个字子程序
+        MOV AL, 1
+        MOV AH, 0
+        CALL WordDISR
+        LEA SI, dpoint
+        MOV AL, 1
+        MOV AH, 16
+        CALL WordDISR
+        RET	
+ENDP DisLine3
+
+DisLine4 PROC NEAR  ;余额不足
+ 	LEA SI, Line1_11
+        MOV AL, 2   ; A-起始显示行地址，第2行
+        MOV AH, 16  ; B-起始显示列地址，第32列，以下同
+        CALL WordDISL  ; 左半屏，显示一个字子程序
+        LEA SI,Line1_5
+        MOV AL, 2
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, Line1_12
+        MOV AL, 2
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_13 ; 右半屏，显示一个字子程序
+        MOV AL, 2
+        MOV AH, 0
+        CALL WordDISR
+      
+        RET	
+ENDP DisLine4
+
+DisLine5 PROC NEAR  ;超额请输入密码：
+ 	LEA SI, Line1_4
+        MOV AL, 1   ; A-起始显示行地址，第2行
+        MOV AH, 0  ; B-起始显示列地址，第32列，以下同
+        CALL WordDISL  ; 左半屏，显示一个字子程序
+        LEA SI,Line1_5
+        MOV AL, 1
+        MOV AH, 16
+        CALL WordDISL
+        LEA SI,Line1_7
+        MOV AL, 1
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, Line1_8
+        MOV AL, 1
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_9 ; 右半屏，显示一个字子程序
+        MOV AL, 1
+        MOV AH, 0
+        CALL WordDISR
+        LEA SI, Line1_14 ; 右半屏，显示一个字子程序
+        MOV AL, 1
+        MOV AH, 16
+        CALL WordDISR
+        LEA SI, Line1_15 ; 右半屏，显示一个字子程序
+        MOV AL, 1
+        MOV AH, 32
+        CALL WordDISR
+         LEA SI, dpoint ; 右半屏，显示一个字子程序
+        MOV AL, 1
+        MOV AH, 48
+        CALL WordDISR
+        RET	
+ENDP DisLine5
+
+
+DisLine6 PROC NEAR  ;密码错误
+ 
+        LEA SI,Line1_14
+        MOV AL, 2
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, Line1_15
+        MOV AL, 2
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_16 ; 右半屏，显示一个字子程序
+        MOV AL, 2
+        MOV AH, 0
+        CALL WordDISR
+        LEA SI, Line1_17 ; 右半屏，显示一个字子程序
+        MOV AL, 2
+        MOV AH, 16
+        CALL WordDISR
+        
+        RET	
+ENDP DisLine6
+
+
+DisLine7 PROC NEAR  ;卡不可用
+ 
+        LEA SI,Line1_18
+        MOV AL, 2
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, Line1_12
+        MOV AL, 2
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_19 ; 右半屏，显示一个字子程序
+        MOV AL, 2
+        MOV AH, 0
+        CALL WordDISR
+        LEA SI, Line1_20 ; 右半屏，显示一个字子程序
+        MOV AL, 2
+        MOV AH, 16
+        CALL WordDISR
+        
+        RET	
+ENDP DisLine7
+
+DisLine8 PROC NEAR  ;密码正确
+ 
+        LEA SI,Line1_14
+        MOV AL, 2
+        MOV AH, 32
+        CALL WordDISL
+        LEA SI, Line1_15
+        MOV AL, 2
+        MOV AH, 48
+        CALL WordDISL
+        LEA SI, Line1_21 ; 右半屏，显示一个字子程序
+        MOV AL, 2
+        MOV AH, 0
+        CALL WordDISR
+        LEA SI, Line1_22 ; 右半屏，显示一个字子程序
+        MOV AL, 2
+        MOV AH, 16
+        CALL WordDISR
+        
+        RET	
+ENDP DisLine8
+
+LCD_INIT PROC NEAR
+        MOV AL, 3EH  ; 初始化左半屏，关显示
+        CALL WRComL  ; 写指令子程序
+        MOV AL, FirstLine  ; 设置起始显示行，第0行
+        CALL WRComL
+        MOV AL, 3EH  ; 初始化右半屏，关显示
+        CALL WRComR  ; 写指令子程序
+        MOV AL, FirstLine  ; 设置起始显示行，第0行
+        CALL WRComR
+        CALL LCDClear  ; 清屏
+        MOV AL, 3FH  ; 开显示
+        CALL WRComL
+        MOV AL, 3FH  ; 开显示
+        CALL WRComR
+        RET
+
+LCD_INIT ENDP
+
+LCDClear PROC NEAR
+; 清左半屏
+        MOV AL, 0  ; 起始行，第0行
+        MOV AH, 0  ; 起始列，第0列
+LCDClearL1:
+        PUSH AX
+        MOV CX, 64
+        CALL SETXYL  ; 设置起始显示行列地址
+LCDClearL2:
+        MOV AL, 0
+        CALL WRDATAL
+        LOOP LCDClearL2
+        POP AX
+        INC AX
+        CMP AL, 8  ; 共8行
+        JNZ LCDClearL1
+; 清右半屏
+        MOV AL, 0  ; 起始行，第0行
+        MOV AH, 0  ; 起始列，第0列
+LCDClearR1:
+        PUSH AX
+        MOV CX, 64
+        CALL SETXYR  ; 设置起始显示行列地址
+LCDClearR2:
+        XOR AL, AL
+        CALL WRDATAR
+        LOOP LCDClearR2
+        POP AX
+        INC AL
+        CMP AL, 8  ; 共8行
+        JNZ LCDClearR1
+        RET
+
+LCDClear ENDP
+
+ByteDisL PROC NEAR
+        MOV CX, 8  ; 显示8个字节数据，用于显示一个英文/符号
+        CALL DispL
+        RET
+
+ByteDisL ENDP
+WordDisL PROC NEAR
+        MOV CX, 16  ; 显示16字节数据，用于显示一个汉字
+        CALL DispL
+        RET
+
+WordDisL ENDP
+DispL PROC NEAR
+        PUSH AX
+        PUSH CX
+        CALL SETXYL  ; 设置起始显示行列地址
+        CALL DisplayL  ; 显示上半行数据
+        POP CX
+        POP AX
+        INC AL
+        CALL SETXYL  ; 设置起始显示行列地址
+        CALL DisplayL  ; 显示下半行数据
+        RET
+
+DispL ENDP
+; 右半屏显示一个字节/字：AL-起始显示行序数X(0-7)；AH-起始显示列序数Y(0-63)；SI-显示字数据首地址
+ByteDisR PROC ENAR
+        MOV CX, 8  ; 显示8个字节数据，用于显示一个英文/符号
+        CALL DispR
+        RET
+
+ByteDisR ENDP
+WordDisR PROC NEAR
+        MOV CX, 16  ; 显示16字节数据，用于显示一个汉字
+        CALL DispR
+        RET
+
+WordDisR ENDP
+DispR PROC NEAR
+        PUSH AX
+        PUSH CX
+        CALL SETXYR  ; 设置起始显示行列地址
+        CALL DisplayR  ; 显示上半行数据
+        POP CX
+        POP AX
+        INC AL
+        CALL SETXYR  ; 设置起始显示行列地址
+        CALL DisplayR  ; 显示下半行数据
+        RET
+
+DispR ENDP
+; 显示图形
+; 显示左半屏一行图形,AL-X起始行序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisL PROC NEAR
+        MOV CX, 64
+        CALL SETXYL  ; 设置起始显示行列
+        CALL DisplayL  ; 显示数据
+        RET
+
+LineDisL ENDP
+; 显示右半屏一行图形,AL-X起始行地址序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisR PROC NEAR
+        MOV CX, 64
+        CALL SETXYR  ; 设置起始显示行列
+        CALL DisplayR  ; 显示数据
+        RET
+
+LineDisR ENDP
+; 基本控制
+; 显示左半屏数据，R7-显示数据个数
+DisplayL PROC NEAR
+        LODSB
+        CALL WRDataL  ; 写左半屏数据
+        LOOP DisplayL
+        RET
+
+DisplayL ENDP
+; 显示右半屏数据，R7-显示数据个数
+DisplayR PROC NEAR
+        LODSB
+        CALL WRDataR  ; 写左半屏数据
+        LOOP DisplayR
+        RET
+
+DisplayR ENDP
+	
+;设置左半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYL	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL	WRComL	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL	WRComL	
+	RET		
+SETXYL	ENDP		
+;设置右半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYR	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL	WRComR	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL	WRComR	
+	RET		
+SETXYR	ENDP		
+;写左半屏控制指令，A-写入指令
+WRComL	PROC	NEAR	
+	MOV	DX,WR_COM_AD_L	
+	OUT	DX,AL	
+WRComL1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRComL1	
+	RET		
+WRComL	ENDP		
+;写右半屏控制指令，A-写入指令
+WRComR		PROC	NEAR	
+	MOV	DX,WR_COM_AD_R	
+	OUT	DX,AL	
+WRComR1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRComR1	
+	RET		
+WRComR	ENDP		
+;写左半屏数据，A-写入数据	
+WRDataL	PROC	NEAR	
+	MOV	DX,WR_DATA_AD_L	
+	OUT	DX,AL	
+WRDataL1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRDataL1	
+	RET		
+WRDataL	ENDP		
+;写右半屏数据，A-写入数据	
+WRDataR	PROC	NEAR	
+	MOV	DX,WR_DATA_AD_R	
+	OUT	DX,AL	
+WRDataR1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H		;检查液晶显示是否处于忙状态
+	JNZ	WRDataR1	
+	RET		
+WRDataR	ENDP
+
+;######################################################
+END START
+
+
+
+
+
+
+
+
+

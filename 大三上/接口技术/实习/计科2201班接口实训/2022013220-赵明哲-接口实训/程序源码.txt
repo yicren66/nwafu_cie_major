@@ -1,0 +1,707 @@
+	.MODEL	TINY	
+EXTRN	InitKeyDisplay:NEAR, Display8:NEAR, GetKeyA:NEAR, GetKeyB:NEAR
+IO8259_0	EQU	0250H	
+IO8259_1	EQU	0251H	
+Con_8253	EQU	0263H
+T0_8253		EQU	0260H	
+IO273		EQU	0230H
+ADDR_8255_PA	EQU	270H	;8255 PA口
+ADDR_8255_PC	EQU	272H	;8255 PC口
+ADDR_8255_C	EQU	273H	;8255控制口
+LINE           	EQU	IO273	;行线1, 行线2
+ROW1		EQU	ADDR_8255_PA	;列线1
+ROW2		EQU	ADDR_8255_PC		;列线2
+WR_COM_AD_L	EQU	244H	;写左半屏指令地址
+WR_COM_AD_R	EQU	240H	;写右半屏指令地址
+WR_DATA_AD_L	EQU	246H	;写左半屏数据地址
+WR_DATA_AD_R	EQU	242H	;写右半屏数据地址
+RD_BUSY_AD	EQU	241H	;查忙地址
+RD_DATA_AD	EQU	243H	;读数据地址
+X		EQU	0B8H	;起始显示行基址
+Y		EQU	040H	;起始显示列基址
+FirstLine	EQU	0C0H	;起始显示行
+
+	.STACK	200	
+	.DATA		
+halfsec	DB	0	;0.5秒计数
+Sec	DB	0	;秒
+ci      DB      0     	;按键次数
+buffer	DB	8 DUP(0)	;显示缓冲区，8个字节
+buffer1	DB	8 DUP(0)		;显示缓冲区，8个字节
+bNeedNumber DB 	0	;游戏尚未设置数字
+bNeedGuess DB 	0       ;游戏猜测数字
+bNeedDisplay	DB	0	;需要刷新显示
+bGameOver	DB 	0		;游戏结束
+bGameloss	DB	0;游戏输了
+bBig	DB	0 	;按键结果大了1小了2
+;number	DB	0	;设置哪一位时间
+bFlash	DB	0	;设置时是否需要刷新
+;--  文字:  大  --
+Da	DB  01H,00H,01H,00H,01H,00H,01H,00H,01H,00H,0FFH,0FEH,01H,00H,02H,80H
+	DB  02H,80H,02H,40H,04H,40H,04H,20H,08H,10H,10H,18H,20H,0EH,40H,04H
+
+;--  文字:  小  --
+Xiao	DB  01H,00H,01H,00H,01H,00H,01H,00H,09H,40H,0DH,20H,19H,10H,11H,18H
+	DB  21H,0CH,41H,06H,81H,04H,01H,00H,01H,00H,01H,00H,05H,00H,02H,00H
+	;--  文字:  您  --
+
+;--  文字:  输  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+Shu	DB  44H,0F4H,4FH,0E4H,44H,64H,90H,98H,94H,93H,14H,98H,08H,0D0H,10H,00H
+DB  04H,04H,04H,0FFH,02H,02H,0FFH,4AH,8AH,7FH,00H,3FH,80H,0FFH,00H,00H
+
+;--  文字:  入  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+Ru	DB  00H,00H,00H,00H,01H,83H,76H,18H,60H,80H,00H,00H,00H,00H,00H,00H
+DB  40H,20H,10H,08H,06H,01H,00H,00H,00H,00H,03H,04H,18H,30H,10H,00H
+
+;--  文字:  过  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+Guo	DB  80H,81H,8EH,04H,00H,10H,50H,90H,10H,10H,10H,0FFH,10H,10H,10H,00H
+DB  40H,20H,1FH,20H,20H,40H,40H,43H,41H,48H,50H,4FH,40H,40H,40H,00H
+
+;--  文字:  大  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+LDa	DB  20H,20H,20H,20H,20H,20H,0A0H,7FH,0A0H,20H,20H,20H,20H,20H,20H,00H
+DB  00H,80H,40H,20H,10H,0CH,03H,00H,01H,06H,08H,30H,60H,0C0H,40H,00H
+
+;--  文字:  小  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+LXiao	DB  00H,00H,00H,0C0H,70H,20H,00H,0FFH,00H,10H,20H,0C0H,80H,00H,00H,00H
+DB  04H,02H,01H,00H,00H,40H,80H,7FH,00H,00H,00H,00H,01H,07H,02H,00H
+
+;--  文字:  恭  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+Gong	DB  00H,20H,24H,24H,0A4H,7FH,24H,24H,24H,7FH,0A4H,24H,24H,24H,20H,00H
+DB  04H,04H,22H,19H,00H,40H,80H,7FH,00H,08H,30H,09H,32H,04H,04H,00H
+
+;--  文字:  喜  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+Xi	DB  00H,02H,0AH,0EAH,0AAH,0AAH,0AAH,0AFH,0AAH,0AAH,0AAH,0EAH,0AH,02H,00H,00H
+DB  02H,02H,02H,7AH,4AH,4BH,4AH,4AH,4AH,4BH,4AH,7AH,02H,02H,02H,00H
+
+;--  文字:  胜  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+Sheng	DB  00H,00H,0FEH,12H,12H,0FEH,20H,1CH,10H,10H,0FFH,10H,10H,10H,00H,00H
+DB  40H,30H,0FH,21H,41H,3FH,20H,21H,21H,21H,3FH,21H,21H,21H,20H,00H
+
+;--  文字:  利  --
+;--  Fixedsys12;  此字体下对应的点阵为：宽x高=16x16   --
+Li	DB  00H,20H,24H,24H,0E4H,0FCH,22H,22H,22H,00H,0F8H,00H,00H,00H,0FFH,00H
+DB  10H,08H,04H,03H,00H,0FFH,01H,0EH,04H,00H,0FH,20H,40H,80H,7FH,00H
+;--  文字:  游  --
+;--  宋体12;  此字体下对应的点阵为：宽x高=16x16   --
+You	DB  010H,061H,086H,060H,008H,0F9H,04EH,0C8H,028H,010H,02FH,0A8H,068H,028H,008H,000H
+DB  004H,0FCH,003H,040H,038H,047H,080H,07FH,000H,042H,082H,07FH,002H,002H,002H,000H
+
+;--  文字:  戏  --
+;--  宋体12;  此字体下对应的点阵为：宽x高=16x16   --
+Xii	DB  000H,014H,024H,044H,0C4H,034H,00CH,020H,020H,0FFH,020H,022H,02CH,0A0H,020H,000H
+DB  000H,010H,008H,006H,001H,023H,02CH,010H,010H,008H,007H,01AH,021H,040H,0F0H,000H
+
+;--  文字:  失  --
+;--  宋体12;  此字体下对应的点阵为：宽x高=16x16   --
+Shi	DB  000H,040H,020H,018H,016H,010H,010H,0FFH,010H,010H,010H,010H,010H,000H,000H,000H
+DB  000H,001H,081H,041H,021H,011H,00DH,003H,005H,009H,031H,061H,0C1H,041H,001H,000H
+
+;--  文字:  败  --
+;--  宋体12;  此字体下对应的点阵为：宽x高=16x16   --
+Bai	DB  000H,000H,0FEH,002H,0F2H,002H,0FEH,020H,0F8H,017H,012H,010H,0F0H,010H,010H,000H
+DB  000H,040H,031H,00CH,003H,004H,0B9H,050H,020H,013H,00CH,013H,060H,0C0H,040H,000H
+
+	.CODE		
+START:	MOV	AX,@DATA	
+	MOV	DS,AX	
+	MOV	ES,AX	
+	NOP		
+	CALL	InitKeyDisplay	;对键盘、数码管扫描控制器8255初始化
+	CALL	LCD_INIT
+	MOV	sec,10		;时分秒赋初60
+	MOV 	ci,0	
+	MOV	bNeedDisplay,1	;显示初始值	
+	MOV	DX,ADDR_8255_PC	;蜂鸣器不响
+	MOV	AL,0FFH
+	OUT	DX,AL			
+MAIN:	CALL	GetKeyA	;按键扫描        inc     ci
+	PUSH	AX	
+	POP	AX
+	JNB	Main1	;不小于转移
+	CALL	SetNumber
+Main1:	CMP	bNeedDisplay,0	
+	JZ	MAIN		;jz相等跳转
+	CALL	Display_LED	;显示
+	MOV	bNeedDisplay,0	;1s定时到刷新
+Main2:	JMP	MAIN	              
+
+
+SetNumber PROC	NEAR	
+	LEA	SI,buffer1	
+	;CALL	TimeToBuffer	
+	;MOV	Number,0	
+Key:	;CALL	GetKeyB	;按键扫描        inc     ci
+	CMP	bGameOver, 0
+	JNZ	Key3
+	CMP 	bNeedNumber, 0
+	JZ 	Key1
+	CMP	bNeedNumber, 1
+	JZ	Key2
+FLASH:	LEA	SI,buffer	
+	CALL	Display8	
+	MOV	bFlash,0	
+Key1:	MOV	bNeedGuess, AL ;第一次设置数
+	MOV	bNeedNumber, 1
+	CALL	Init8259
+	CALL	Init8253	
+	CALL	WriIntver
+	STI
+	JMP 	Exit
+Key2:	INC 	ci
+	CMP	AL,bNeedGuess 
+	JB	MissKeyX ;小于的时候
+	JG	MissKeyD ;大于的时候
+	CALL	Weng
+	CALL	DisYing
+	MOV	DX,ADDR_8255_PC
+	AND	AL,0BFH
+	OUT	DX,AL
+	MOV	bGameOver,1;游戏结束啦
+	MOV	DX,ADDR_8255_PC	;蜂鸣器不响
+	MOV	AL,0FFH
+	OUT	DX,AL
+	JMP	Exit
+Key3:	MOV	bGameOver, 0;
+	MOV	bNeedNumber,0
+	MOV	bNeedGuess,0 
+	MOV	bGameLoss, 0
+	MOV 	ci,0
+	MOV	sec,10	;游戏重新开始
+	CALL	LCDClear
+	JMP	Exit
+MissKeyX:
+	CALL 	ShowXiao
+	CALL	Display_LED
+	MOV	DX,ADDR_8255_PC	;蜂鸣器不响
+	MOV	AL,0FFH
+	OUT	DX,AL
+	JMP	Exit
+MissKeyD:
+	CALL 	ShowDa
+	CALL	Display_LED
+	MOV	DX,ADDR_8255_PC	;蜂鸣器不响
+	MOV	AL,0FFH
+	OUT	DX,AL
+	JMP	Exit
+Exit:	RET		
+SetNumber	ENDP			
+
+TimeToBuffer	PROC	NEAR	
+	MOV	AL,sec	
+	XOR	AH,AH	
+	MOV	BL,10	
+	DIV	BL	
+	MOV	[SI],AH	
+	MOV	[SI + 1],AL	;秒
+	MOV	AL,ci
+	XOR	AH,AH	
+	MOV	BL,10	
+	DIV	BL	
+	MOV	[SI+6],AH	
+	MOV	[SI + 7],AL ;次数
+	CMP 	bGameOver, 0
+	JZ	NOTOVER
+	JNZ	OVER
+NOTOVER:	MOV	BYTE PTR [SI + 2],10H	;这位不显示
+	MOV	BYTE PTR [SI + 3],10H
+	MOV	BYTE PTR [SI + 4],10H
+	MOV	BYTE PTR [SI + 5],10H
+	JMP Exitt
+OVER:	MOV	AL,	bNeedGuess
+	MOV	[SI + 4], AL
+	MOV	BYTE PTR [SI + 2],10H
+	MOV	BYTE PTR [SI + 3],10H
+	MOV	BYTE PTR [SI + 5],10H
+Exitt:	RET		
+TimeToBuffer	ENDP		
+;显示时分秒
+Display_LED	PROC	NEAR	
+	LEA	SI,buffer	
+	CALL	TimeToBuffer	
+	LEA	SI,buffer	
+	CALL	Display8		;显示
+	RET		
+Display_LED		ENDP		
+;0.5s产生一次中断
+Timer0Int:	PUSH	AX	
+	PUSH	DX	
+	MOV	bFlash,1	
+	INC	halfsec	
+	CMP	halfsec,2	
+	JNZ	Timer0Int1	
+	MOV	bNeedDisplay,1
+	MOV	halfsec,0
+	CMP	sec,0;如果时间减为零，就设置游戏结束
+	JNZ	GameNOver
+	MOV 	bGameOver, 1
+	CMP	bGameloss,0
+	JZ	ShowShu
+	JNZ	Timer0Int1
+ShowShu:CALL	DisShu
+	MOV	bGameloss,1
+GameNOver:
+	CMP	bGameOver, 0;如果游戏未结束
+	JZ	DECSEC
+	JNZ	Timer0Int1
+	;CMP	sec,0	
+	;JNZ	Timer0Int1	
+	;MOV	sec,0	
+DECSEC:	CMP	bNeednumber,0;还未设置数字，就不sec--
+	JZ	Timer0Int1
+	DEC sec
+
+Timer0Int1:	MOV	DX,IO8259_0	
+	MOV	AL,20H	
+	OUT	DX,AL
+	;CALL	Display_LED	
+	POP	DX	
+	POP	AX	
+	IRET			
+Init8253	PROC		NEAR	
+	MOV	DX,Con_8253	
+	MOV	AL,34H	
+	OUT	DX,AL	;计数器T0设置在模式2状态,HEX计数
+	MOV	DX,T0_8253	
+	MOV	AL,12H	
+	OUT	DX,AL	
+	MOV	AL,7AH	
+	OUT	DX,AL	;CLK0=62.5kHz,0.5s定时
+	RET		
+Init8253		ENDP		
+Init8259	PROC	NEAR	
+	MOV	DX,IO8259_0	
+	MOV	AL,13H	
+	OUT	DX,AL	
+	MOV	DX,IO8259_1	
+	MOV	AL,08H	
+	OUT	DX,AL	
+	MOV	AL,09H	
+	OUT	DX,AL	
+	MOV	AL,0FEH	
+	OUT	DX,AL	
+	RET		
+Init8259		ENDP		
+WriIntver	PROC	NEAR	
+	PUSH 	ES	
+	MOV		AX,0	
+	MOV		ES,AX	
+	MOV		DI,20H	
+	LEA	AX,Timer0Int	
+	STOSW		
+	MOV	AX,CS	
+	STOSW		
+	POP		ES	
+	RET		
+WriIntver	ENDP
+Weng	PROC	NEAR	
+	MOV	CX,0	
+	MOV	DX,ADDR_8255_PC
+	MOV	AL,00H
+	OUT	DX,AL	;蜂鸣器响一下
+	LOOP		$	
+	LOOP		$	
+	RET		
+Weng	ENDP
+ShowXiao	PROC	NEAR	
+	CALL	INIT_IO
+	PUSH	SI
+	PUSH 	CX
+	MOV	CX,12H
+CHS_SHOWX:LEA		SI,Xiao
+	CALL	DISP_CH
+	LOOP	CHS_SHOWX
+	CALL	DisXiao
+	POP	CX
+	POP	SI
+	CALL 	InitKeyDisplay	
+	RET		
+ShowXiao ENDP	
+
+ShowDa	PROC	NEAR
+	CALL	INIT_IO
+	PUSH	SI
+	PUSH 	CX
+	MOV	CX,12H;至于为什么给12h，我试过用0,0ffffh可能是因为CALL DISP_CH需要太多的资源，一直会卡死
+CHS_SHOWD:LEA		SI,DA
+	CALL	DISP_CH
+	LOOP	CHS_SHOWD
+	CALL	DisDa
+	POP	CX
+	POP	SI
+	MOV	DX,LINE
+	MOV	AX,0FFFFH
+	OUT	DX,AX
+	;CALL	CLEAR
+	CALL 	InitKeyDisplay
+ShowDa ENDP
+
+DISP_CH	PROC	NEAR	
+	PUSH		CX	
+	MOV	CX,8	
+DISP_CH_1:	CALL	DISP1	
+	LOOP		DISP_CH_1	
+	POP		CX	
+	RET		
+DISP_CH	ENDP		
+;显示一个16*16点阵字子程序,字型码放在显示缓冲区XBUFF
+DISP1	PROC	NEAR	
+	PUSH	SI	
+	PUSH	CX	
+	MOV	CX,16	;计数器,16列依次被扫描
+	MOV	BL,0FEH		;上边列输出值
+	MOV	BH,0FFH	;下边列输出值
+REPEAT:	MOV	DX,LINE	
+	MOV	AX,BX	
+	OUT	DX,AX	;列输出
+	LODSB		
+	CALL	ADJUST	;调整AL,将AL中二进制数旋转180度
+	MOV	DX,ROW1	
+	OUT	DX,AL	;左边行输出
+	LODSB		
+	CALL	ADJUST	;调整AL,将AL中二进制数旋转180度
+	MOV	DX,ROW2	
+	OUT	DX,AL	;右边行输出
+	;CALL	CLEAR	
+	STC		
+	RCL	BL,1	
+	RCL	BH,1		;循环移位BX,行线扫描输出0
+	LOOP	REPEAT	
+	POP	CX	
+	POP	SI	
+	RET		
+DISP1	ENDP		
+INIT_IO		PROC	NEAR	
+	MOV	DX,ADDR_8255_C	;8255控制字地址
+	MOV	AL,80H	;设置8255的PA、PB、PC口为输出口
+	OUT	DX,AL	;写控制字
+	RET		
+INIT_IO		ENDP		
+CLEAR	PROC	NEAR	
+	MOV	AX,0FFFFH	
+	MOV	DX,LINE	
+	OUT	DX,AX	
+	MOV	AL,0	
+	MOV	DX,ROW1	
+	OUT	DX,AL	
+	MOV	DX,ROW2	
+	OUT	DX,AL	
+	RET		
+CLEAR	ENDP		
+
+			
+;调整AL中取到的字型码的一个字节,将最高位调整位最低位,最低位调整为最高位
+ADJUST	PROC		NEAR	
+	PUSH		CX	
+	MOV	CX,8	
+ADJUST1:	RCL	AL,1	
+	XCHG	AL,AH	
+	RCR		AL,1	
+	XCHG	AL,AH	
+	LOOP		ADJUST1	
+	MOV		AL,AH	
+	POP	CX	
+	RET		
+ADJUST	ENDP	
+
+DisDa	PROC	NEAR	
+	LEA	SI,Shu	
+	MOV	AL,3		;A-起始显示行地址，第2行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL	;左半屏，显示一个字子程序
+	LEA	SI,Ru	
+	MOV	AL,3	
+	MOV	AH,48	
+	CALL	WordDISL	
+	LEA	SI,Guo	
+	MOV	AL,3	
+	MOV	AH,0	
+	CALL	WordDISR	;右半屏，显示一个字子程序
+	LEA	SI,LDa	
+	MOV	AL,3	
+	MOV	AH,16	
+	CALL	WordDISR	
+	RET		
+DisDa	ENDP	
+
+DisXiao	PROC	NEAR	
+	LEA	SI,Shu	
+	MOV	AL,3		;A-起始显示行地址，第2行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL	;左半屏，显示一个字子程序
+	LEA	SI,Ru	
+	MOV	AL,3	
+	MOV	AH,48	
+	CALL	WordDISL	
+	LEA	SI,Guo	
+	MOV	AL,3	
+	MOV	AH,0	
+	CALL	WordDISR	;右半屏，显示一个字子程序
+	LEA	SI,LXiao	
+	MOV	AL,3	
+	MOV	AH,16	
+	CALL	WordDISR	
+	RET		
+DisXiao	ENDP
+
+DisYing	PROC	NEAR	
+	LEA	SI,Gong	
+	MOV	AL,3		;A-起始显示行地址，第2行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL	;左半屏，显示一个字子程序
+	LEA	SI,Xi	
+	MOV	AL,3	
+	MOV	AH,48	
+	CALL	WordDISL	
+	LEA	SI,Sheng	
+	MOV	AL,3	
+	MOV	AH,0	
+	CALL	WordDISR	;右半屏，显示一个字子程序
+	LEA	SI,Li	
+	MOV	AL,3	
+	MOV	AH,16	
+	CALL	WordDISR	
+	RET		
+DisYing	ENDP
+
+DisShu	PROC	NEAR	
+	LEA	SI,You	
+	MOV	AL,3		;A-起始显示行地址，第2行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL	;左半屏，显示一个字子程序
+	LEA	SI,Xii	
+	MOV	AL,3	
+	MOV	AH,48	
+	CALL	WordDISL	
+	LEA	SI,Shi	
+	MOV	AL,3	
+	MOV	AH,0	
+	CALL	WordDISR	;右半屏，显示一个字子程序
+	LEA	SI,Bai	
+	MOV	AL,3	
+	MOV	AH,16	
+	CALL	WordDISR	
+	RET		
+DisShu	ENDP	
+;液晶初始化
+LCD_INIT	PROC	NEAR	
+	MOV	AL,3EH	;初始化左半屏，关显示
+	CALL		WRComL	;写指令子程序
+	MOV	AL,FirstLine	;设置起始显示行，第0行
+	CALL	WRComL	
+	MOV	AL,3EH	;初始化右半屏，关显示
+	CALL	WRComR	;写指令子程序
+	MOV		AL,FirstLine	;设置起始显示行，第0行
+	CALL	WRComR	
+	CALL	LCDClear	;清屏
+	MOV	AL,3FH	;开显示
+	CALL	WRComL	
+	MOV	AL,3FH	;开显示
+	CALL		WRComR	
+	RET		
+LCD_INIT		ENDP		
+;清屏
+LCDClear	PROC		NEAR	
+;清左半屏
+	MOV	AL,0	;起始行，第0行
+	MOV	AH,0		;起始列，第0列
+LCDClearL1:	PUSH		AX	
+	MOV		CX,64	
+	CALL		SETXYL	;设置起始显示行列地址
+LCDClearL2:	MOV	AL,0	
+	CALL	WRDATAL	
+	LOOP	LCDClearL2	
+	POP	AX	
+	INC	AX	
+	CMP	AL,8	;共8行
+	JNZ	LCDClearL1	
+;清右半屏
+	MOV		AL,0		;起始行，第0行
+	MOV	AH,0		;起始列，第0列
+LCDClearR1:	PUSH		AX	
+	MOV		CX,64	
+	CALL	SETXYR	;设置起始显示行列地址
+LCDClearR2:	XOR	AL,AL	
+	CALL	WRDATAR	
+	LOOP	LCDClearR2	
+	POP	AX	
+	INC		AL	
+	CMP	AL,8		;共8行
+	JNZ	LCDClearR1	
+	RET		
+LCDClear	ENDP		
+;显示字体，显示一个数据要占用X行两行位置
+;左半屏显示一个字节/字：AL-起始显示行序数X(0-7)；AH-起始显示列序数Y(0-63)；SI-显示字
+数据首地址
+ByteDisL		PROC	NEAR	
+	MOV		CX,8      ;显示8个字节数据，用于显示一个英文/符号
+	CALL		DispL	
+	RET		
+ByteDisL	ENDP		
+WordDisL	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispL	
+	RET		
+WordDisL	ENDP		
+DispL	PROC	NEAR	
+	PUSH	AX	
+	PUSH		CX	
+	CALL	SETXYL	;设置起始显示行列地址
+	CALL	DisplayL	;显示上半行数据
+	POP	CX	
+	POP	AX	
+	INC	AL	
+	CALL	SETXYL	;设置起始显示行列地址
+	CALL		DisplayL		;显示下半行数据
+	RET			
+DispL	ENDP		
+;右半屏显示一个字节/字：AL-起始显示行序数X(0-7)；AH-起始显示列序数Y(0-63)；SI-显示字
+数据首地址
+ByteDisR		PROC	ENAR	
+	MOV	CX,8       ;显示8个字节数据，用于显示一个英文/符号
+	CALL	DispR	
+	RET		
+ByteDisR	ENDP		
+WordDisR	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispR	
+	RET		
+WordDisR	ENDP		
+DispR	PROC		NEAR	
+	PUSH		AX	
+	PUSH		CX	
+	CALL		SETXYR	;设置起始显示行列地址
+	CALL		DisplayR		;显示上半行数据
+	POP	CX	
+	POP	AX	
+	INC	AL	
+	CALL	SETXYR	;设置起始显示行列地址
+	CALL	DisplayR	;显示下半行数据
+	RET		
+DispR	ENDP		
+;显示图形	
+;显示左半屏一行图形,AL-X起始行序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisL	PROC	NEAR	
+	MOV		CX,64	
+	CALL	SETXYL	;设置起始显示行列
+	CALL	DisplayL		;显示数据
+	RET 		
+LineDisL	ENDP		
+;显示右半屏一行图形,AL-X起始行地址序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisR	PROC	NEAR	
+	MOV	CX,64	
+	CALL	SETXYR	;设置起始显示行列
+	CALL	DisplayR	;显示数据
+	RET			
+LineDisR	ENDP		
+;基本控制
+;显示左半屏数据，R7-显示数据个数
+DisplayL		PROC		NEAR	
+	LODSB		
+	CALL		WRDataL	;写左半屏数据
+	LOOP	DisplayL	
+	RET		
+DisplayL	ENDP		
+;显示右半屏数据，R7-显示数据个数
+DisplayR	PROC		NEAR	
+	LODSB		
+	CALL		WRDataR	;写左半屏数据
+	LOOP	DisplayR	
+	RET		
+DisplayR	ENDP		
+;设置左半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYL	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL	WRComL	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL		WRComL	
+	RET		
+SETXYL	ENDP		
+;设置右半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYR	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL		WRComR	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL	WRComR	
+	RET		
+SETXYR	ENDP		
+;写左半屏控制指令，A-写入指令
+WRComL	PROC		NEAR
+	MOV	DX,WR_COM_AD_L
+	OUT		DX,AL
+WRComL1:	MOV	DX,RD_BUSY_AD
+	IN	AL,DX
+	TEST	AL,80H
+	JNZ	WRComL1
+	RET	
+WRComL	ENDP	
+;写右半屏控制指令，A-写入指令
+WRComR		PROC		NEAR
+	MOV	DX,WR_COM_AD_R
+	OUT	DX,AL
+WRComR1:	MOV	DX,RD_BUSY_AD
+	IN	AL,DX
+	TEST		AL,80H
+	JNZ	WRComR1
+	RET	
+WRComR	ENDP	
+;写左半屏数据，A-写入数据	
+WRDataL	PROC		NEAR
+	MOV	DX,WR_DATA_AD_L
+	OUT		DX,AL
+WRDataL1:	MOV	DX,RD_BUSY_AD
+	IN	AL,DX
+	TEST		AL,80H
+	JNZ	WRDataL1
+	RET	
+WRDataL	ENDP	
+;写右半屏数据，A-写入数据	
+WRDataR	PROC		NEAR
+	MOV		DX,WR_DATA_AD_R
+	OUT	DX,AL
+WRDataR1:	MOV	DX,RD_BUSY_AD
+	IN	AL,DX
+	TEST		AL,80H	
+	JNZ	WRDataR1
+	RET	
+WRDataR	ENDP	
+	
+	
+DelayT	PROC	NEAR
+	POP	CX
+	MOV	CX,0
+	LOOP		$
+	LOOP		$
+	PUSH 	CX
+	RET	
+DelayT	ENDP	
+
+TEST_LED	PROC	NEAR	
+	MOV	DX,LINE
+	XOR	AX,AX
+	OUT	DX,AX
+	MOV	AL,0FFH
+	MOV	DX,ROW1
+	OUT	DX,AL
+	MOV	DX,ROW2
+	OUT	DX,AL
+	RET	
+TEST_LED		ENDP		
+	
+	END	START	
+
+
+
+
+
+
+
