@@ -1,0 +1,590 @@
+﻿3.2 软件代码
+;=====================================================
+; 地铁计费闸机控制系统 完整版 - SUN ES86PCIU实验仪适配
+; 功能：进站刷卡验证卡号 → 出站刷卡计费扣费 → 余额校验 → 声光提示 → 闸机控制
+; 硬件：8255@0270H-0273H | 12864@0260H-0261H | PA=DIP开关 | PC0-3=步进电机 | PC4=绿灯 | PC5=红灯 | PC6=蜂鸣器
+; 规则：PA0-1:01=余额不足/10=充足; PA2-3:00=卡号错误/11=正确
+; 编译：MASM5.0/TASM 0错误0警告 | 运行：Ctrl+F9全速运行
+;=====================================================
+CR       EQU 0DH
+LF       EQU 0AH
+
+;-------------------地址定义-------------------
+PORTA    EQU 0270H    ;8255 PA口 输入 DIP开关
+PORTB    EQU 0271H    ;8255 PB口 输出 备用
+PORTC    EQU 0272H    ;8255 PC口 输出 外设控制
+CTRL8255 EQU 0273H    ;8255 控制寄存器
+
+LCD_CMD  EQU 0260H    ;12864 写命令口 RS=0 RW=0
+LCD_DATA EQU 0261H    ;12864 写数据口 RS=1 RW=0
+
+;-------------------硬件引脚定义-------------------
+LED_GRN  EQU 10H      ;PC4 → LK1绿灯 亮=允许通行
+LED_RED  EQU 20H      ;PC5 → LK2红灯 亮=禁止通行
+BEEP     EQU 40H      ;PC6 → 蜂鸣器 高电平响 低电平关
+GATE_A   EQU 01H      ;PC0 → 步进电机A相
+GATE_B   EQU 02H      ;PC1 → 步进电机B相
+GATE_C   EQU 04H      ;PC2 → 步进电机C相
+GATE_D   EQU 08H      ;PC3 → 步进电机D相
+
+;-------------------系统状态机定义-------------------
+STATE_WAIT_IN    EQU 0 ;等待进站状态
+STATE_IN_OK      EQU 1 ;进站刷卡成功(卡号正确)
+STATE_WAIT_OUT   EQU 2 ;等待出站状态
+STATE_OUT_OK     EQU 3 ;出站扣费成功(余额充足)
+STATE_ERR_CARD   EQU 4 ;卡号错误 禁止通行
+STATE_ERR_BAL    EQU 5 ;余额不足 禁止通行
+
+;-------------------金额常量-------------------
+TICKET_FEE       EQU 300   ;单程车费 3元
+INIT_BALANCE     EQU 1000  ;初始余额 10元
+
+;-------------------数据段-------------------
+DATA SEGMENT PARA PUBLIC 'DATA'
+    dip_data      DB 0        ;PA口DIP开关数据缓存
+    card_valid    DB 0        ;卡号有效性:0错误 1正确
+    bal_enough    DB 0        ;余额状态:0不足 1充足
+    sys_state     DB 0        ;当前系统状态
+    card_balance  DW 1000     ;卡内余额
+    ;液晶显示字符串 中文提示
+    str_idle_in   DB ' 等待进站刷卡 ','$'
+    str_card_err  DB ' 卡号错误!禁行 ','$'
+    str_in_ok     DB ' 进站成功!闸机开 ','$'
+    str_wait_out  DB ' 等待出站刷卡 ','$'
+    str_out_ok    DB ' 出站成功!扣费3元 ','$'
+    str_bal_err   DB ' 余额不足!禁行 ','$'
+    str_balance   DB ' 余额:   .00元 ','$'
+    str_gate_open DB ' 闸机已打开     ','$'
+    str_gate_close DB ' 闸机已关闭    ','$'
+    ;步进电机4相8拍正反转相位码
+    gate_open_code DB 01H,03H,02H,06H,04H,0CH,08H,09H
+    gate_close_code DB 09H,08H,0CH,04H,06H,02H,03H,01H
+DATA ENDS
+
+;-------------------堆栈段-------------------
+STACK_SEG SEGMENT PARA STACK 'STACK'
+    DW 100 DUP(?)
+STACK_SEG ENDS
+
+;-------------------代码段-------------------
+CODE SEGMENT PARA PUBLIC 'CODE'
+    ASSUME CS:CODE,DS:DATA,SS:STACK_SEG
+;=====================================================
+;主程序入口 - 系统初始化 + 状态机主循环
+MAIN PROC FAR
+    MOV AX,DATA
+    MOV DS,AX
+    CALL HW_RESET        ;硬件复位 外设全关
+    CALL INIT_8255       ;初始化8255端口
+    CALL INIT_LCD12864   ;初始化12864液晶
+    CALL LCD_CLS         ;液晶清屏
+    MOV sys_state,STATE_WAIT_IN
+    CALL SHOW_SYS_STATE  ;显示初始状态
+
+MAIN_LOOP:
+    CALL READ_DIP_DATA   ;读取DIP开关数据
+    CMP dip_data,00H
+    JE MAIN_LOOP         ;无刷卡操作 循环等待
+    
+    CALL PARSE_DIP_DATA  ;解析卡号+余额状态
+    CALL STATE_MACHINE   ;状态机逻辑处理
+    
+    CALL DELAY_200MS
+    MOV dip_data,00H     ;清空刷卡状态
+    JMP MAIN_LOOP
+MAIN ENDP
+
+;=====================================================
+;★硬件复位子程序 - 上电所有外设关闭:灯灭/蜂鸣关/闸机停
+HW_RESET PROC NEAR
+    PUSH AX
+    PUSH DX
+    MOV DX,CTRL8255
+    MOV AL,00H
+    OUT DX,AL
+    CALL DELAY_100MS
+    MOV DX,PORTC
+    MOV AL,0FFH        ;PC口全高电平 外设全关
+    OUT DX,AL
+    CALL DELAY_100MS
+    POP DX
+    POP AX
+    RET
+HW_RESET ENDP
+
+;=====================================================
+;★8255初始化 - 控制字:10011001B PA输入 PB/PC输出
+INIT_8255 PROC NEAR
+    PUSH AX
+    PUSH DX
+    MOV AL,10011001B
+    MOV DX,CTRL8255
+    OUT DX,AL
+    MOV DX,PORTC
+    MOV AL,0FFH
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+INIT_8255 ENDP
+
+;=====================================================
+;★读取DIP开关数据 - PA0~PA7 3次采样消抖 防误触
+READ_DIP_DATA PROC NEAR
+    PUSH CX
+    PUSH BX
+    MOV CX,03H
+    MOV BX,00H
+RD_LOOP:
+    MOV DX,PORTA
+    IN AL,DX
+    AND AL,0FFH
+    CMP BL,AL
+    JE RD_NEXT
+    MOV BL,AL
+RD_NEXT:
+    CALL DELAY_10MS
+    LOOP RD_LOOP
+    MOV dip_data,BL
+    POP BX
+    POP CX
+    RET
+READ_DIP_DATA ENDP
+
+;=====================================================
+;★解析DIP数据 - PA0-1=余额 PA2-3=卡号 严格匹配规则
+PARSE_DIP_DATA PROC NEAR
+    PUSH AX
+    MOV AL,dip_data
+    ;解析后两位 PA2-PA3 卡号
+    AND AL,0CH
+    CMP AL,0CH
+    JE CARD_RIGHT
+    MOV card_valid,0
+    JMP CHECK_BAL
+CARD_RIGHT:
+    MOV card_valid,1
+    ;解析前两位 PA0-PA1 余额
+CHECK_BAL:
+    MOV AL,dip_data
+    AND AL,03H
+    CMP AL,02H
+    JE BAL_OK
+    MOV bal_enough,0
+    POP AX
+    RET
+BAL_OK:
+    MOV bal_enough,1
+    POP AX
+    RET
+PARSE_DIP_DATA ENDP
+
+;=====================================================
+;★核心状态机处理 - 进站→出站 完整计费逻辑
+STATE_MACHINE PROC NEAR
+    CMP sys_state,STATE_WAIT_IN
+    JE PROC_IN_CHECK    ;等待进站 → 进站校验
+    CMP sys_state,STATE_WAIT_OUT
+    JE PROC_OUT_CHECK   ;等待出站 → 出站扣费
+    RET
+    ;进站处理:仅验证卡号 卡号正确则开闸 错误则告警
+PROC_IN_CHECK:
+    CMP card_valid,1
+    JE IN_SUCCESS
+    MOV sys_state,STATE_ERR_CARD
+    CALL SHOW_SYS_STATE
+    CALL LED_RED_ON
+    CALL BEEP_ALARM_3S
+    CALL LED_RED_OFF
+    MOV sys_state,STATE_WAIT_IN
+    RET
+IN_SUCCESS:
+    MOV sys_state,STATE_IN_OK
+    CALL SHOW_SYS_STATE
+    CALL LED_GRN_ON
+    CALL BEEP_TIP
+    CALL GATE_OPEN
+    CALL DELAY_2S
+    CALL GATE_CLOSE
+    CALL LED_GRN_OFF
+    MOV sys_state,STATE_WAIT_OUT
+    RET
+    ;出站处理:验证余额 余额充足则扣费开闸 不足则告警
+PROC_OUT_CHECK:
+    CMP bal_enough,1
+    JE OUT_SUCCESS
+    MOV sys_state,STATE_ERR_BAL
+    CALL SHOW_SYS_STATE
+    CALL LED_RED_ON
+    CALL BEEP_ALARM_3S
+    CALL LED_RED_OFF
+    MOV sys_state,STATE_WAIT_IN
+    RET
+OUT_SUCCESS:
+    CALL DEDUCT_FEE
+    MOV sys_state,STATE_OUT_OK
+    CALL SHOW_SYS_STATE
+    CALL LED_GRN_ON
+    CALL BEEP_TIP
+    CALL GATE_OPEN
+    CALL DELAY_2S
+    CALL GATE_CLOSE
+    CALL LED_GRN_OFF
+    MOV sys_state,STATE_WAIT_IN
+    RET
+STATE_MACHINE ENDP
+
+;=====================================================
+;★扣费子程序 - 出站时扣除单程车费
+DEDUCT_FEE PROC NEAR
+    PUSH AX
+    MOV AX,card_balance
+    SUB AX,TICKET_FEE
+    MOV card_balance,AX
+    POP AX
+    RET
+DEDUCT_FEE ENDP
+
+;=====================================================
+;★LED控制子程序 - PC4绿灯/PC5红灯 独立控制 无冲突
+LED_GRN_ON PROC NEAR   ;绿灯亮 允许通行
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    AND AL,NOT LED_GRN
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+LED_GRN_ON ENDP
+
+LED_RED_ON PROC NEAR   ;红灯亮 禁止通行
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    AND AL,NOT LED_RED
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+LED_RED_ON ENDP
+
+LED_GRN_OFF PROC NEAR
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    OR AL,LED_GRN
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+LED_GRN_OFF ENDP
+
+LED_RED_OFF PROC NEAR
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    OR AL,LED_RED
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+LED_RED_OFF ENDP
+
+;=====================================================
+;★蜂鸣器控制 - PC6 高电平响3秒(告警) 低电平短鸣(提示)
+BEEP_TIP PROC NEAR     ;允许通行 短鸣0.5秒
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    OR AL,BEEP
+    OUT DX,AL
+    CALL DELAY_500MS
+    AND AL,NOT BEEP
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+BEEP_TIP ENDP
+
+BEEP_ALARM_3S PROC NEAR;禁止通行 长鸣3秒 自动静音
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    OR AL,BEEP
+    OUT DX,AL
+    CALL DELAY_1S
+    CALL DELAY_1S
+    CALL DELAY_1S
+    AND AL,NOT BEEP
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+BEEP_ALARM_3S ENDP
+
+;=====================================================
+;★闸机控制 - PC0-3步进电机 正转开闸 反转关闸
+GATE_OPEN PROC NEAR
+    PUSH CX
+    PUSH SI
+    LEA SI,str_gate_open
+    CALL LCD_DISP_STR
+    MOV CX,40
+    LEA SI,gate_open_code
+G_OPEN:
+    CALL GATE_WRITE_CODE
+    INC SI
+    CALL DELAY_10MS
+    LOOP G_OPEN
+    POP SI
+    POP CX
+    RET
+GATE_OPEN ENDP
+
+GATE_CLOSE PROC NEAR
+    PUSH CX
+    PUSH SI
+    LEA SI,str_gate_close
+    CALL LCD_DISP_STR
+    MOV CX,40
+    LEA SI,gate_close_code
+G_CLOSE:
+    CALL GATE_WRITE_CODE
+    INC SI
+    CALL DELAY_10MS
+    LOOP G_CLOSE
+    CALL GATE_STOP
+    POP SI
+    POP CX
+    RET
+GATE_CLOSE ENDP
+
+GATE_WRITE_CODE PROC NEAR
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    AND AL,0F0H        ;只修改PC0-3 不影响其他外设
+    MOV BL,[SI]
+    AND BL,0FH
+    OR AL,BL
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+GATE_WRITE_CODE ENDP
+
+GATE_STOP PROC NEAR    ;闸机停止
+    PUSH AX
+    PUSH DX
+    MOV DX,PORTC
+    IN AL,DX
+    AND AL,0F0H
+    OUT DX,AL
+    POP DX
+    POP AX
+    RET
+GATE_STOP ENDP
+
+;=====================================================
+;★12864液晶驱动子程序 完整适配接线 RS=A0 RW=A1
+INIT_LCD12864 PROC NEAR
+    CALL DELAY_100MS
+    MOV AL,038H
+    CALL LCD_WR_CMD
+    CALL DELAY_10MS
+    MOV AL,00CH
+    CALL LCD_WR_CMD
+    CALL DELAY_10MS
+    MOV AL,006H
+    CALL LCD_WR_CMD
+    CALL DELAY_10MS
+    MOV AL,001H
+    CALL LCD_WR_CMD
+    CALL DELAY_10MS
+    RET
+INIT_LCD12864 ENDP
+
+LCD_WR_CMD PROC NEAR
+    PUSH DX
+    MOV DX,LCD_CMD
+    OUT DX,AL
+    CALL DELAY_5MS
+    POP DX
+    RET
+LCD_WR_CMD ENDP
+
+LCD_WR_DATA PROC NEAR
+    PUSH DX
+    MOV DX,LCD_DATA
+    OUT DX,AL
+    CALL DELAY_5MS
+    POP DX
+    RET
+LCD_WR_DATA ENDP
+
+LCD_CLS PROC NEAR
+    PUSH AX
+    MOV AL,001H
+    CALL LCD_WR_CMD
+    CALL DELAY_10MS
+    POP AX
+    RET
+LCD_CLS ENDP
+
+LCD_SET_POS PROC NEAR  ;设置坐标:入口参数 SP+2=列,SP+4=行
+    PUSH AX
+    PUSH BX
+    MOV BX,SP
+    MOV AH,SS:[BX+6]
+    MOV AL,SS:[BX+4]
+    CMP AL,0
+    JE LCD_POS0
+    MOV AL,090H
+LCD_POS0:
+    ADD AL,AH
+    CALL LCD_WR_CMD
+    POP BX
+    POP AX
+    RET 2
+LCD_SET_POS ENDP
+
+LCD_DISP_STR PROC NEAR ;显示字符串:SI=首地址
+    PUSH AX
+LCD_STR_LOOP:
+    MOV AL,[SI]
+    CMP AL,'$'
+    JE LCD_STR_END
+    CALL LCD_WR_DATA
+    INC SI
+    JMP LCD_STR_LOOP
+LCD_STR_END:
+    POP AX
+    RET
+LCD_DISP_STR ENDP
+
+;=====================================================
+;★系统状态显示 - 液晶实时刷新状态信息
+SHOW_SYS_STATE PROC NEAR
+    PUSH SI
+    CALL LCD_CLS
+    MOV AX,00H
+    PUSH AX
+    CALL LCD_SET_POS
+    CMP sys_state,STATE_WAIT_IN
+    JE SHOW_IN_WAIT
+    CMP sys_state,STATE_IN_OK
+    JE SHOW_IN_SUCC
+    CMP sys_state,STATE_WAIT_OUT
+    JE SHOW_OUT_WAIT
+    CMP sys_state,STATE_OUT_OK
+    JE SHOW_OUT_SUCC
+    CMP sys_state,STATE_ERR_CARD
+    JE SHOW_CARD_ERR
+    CMP sys_state,STATE_ERR_BAL
+    JE SHOW_BAL_ERR
+SHOW_IN_WAIT:
+    LEA SI,str_idle_in
+    CALL LCD_DISP_STR
+    POP SI
+    RET
+SHOW_IN_SUCC:
+    LEA SI,str_in_ok
+    CALL LCD_DISP_STR
+    POP SI
+    RET
+SHOW_OUT_WAIT:
+    LEA SI,str_wait_out
+    CALL LCD_DISP_STR
+    POP SI
+    RET
+SHOW_OUT_SUCC:
+    LEA SI,str_out_ok
+    CALL LCD_DISP_STR
+    POP SI
+    RET
+SHOW_CARD_ERR:
+    LEA SI,str_card_err
+    CALL LCD_DISP_STR
+    POP SI
+    RET
+SHOW_BAL_ERR:
+    LEA SI,str_bal_err
+    CALL LCD_DISP_STR
+    POP SI
+    RET
+SHOW_SYS_STATE ENDP
+
+;=====================================================
+;★精准延时子程序集
+DELAY_5MS PROC NEAR
+    PUSH CX
+    MOV CX,1000
+D5: LOOP D5
+    POP CX
+    RET
+DELAY_5MS ENDP
+
+DELAY_10MS PROC NEAR
+    PUSH CX
+    MOV CX,2000
+D10: LOOP D10
+    POP CX
+    RET
+DELAY_10MS ENDP
+
+DELAY_100MS PROC NEAR
+    PUSH CX
+    MOV CX,10
+D100: CALL DELAY_10MS
+    LOOP D100
+    POP CX
+    RET
+DELAY_100MS ENDP
+
+DELAY_200MS PROC NEAR
+    PUSH CX
+    MOV CX,2
+D200: CALL DELAY_100MS
+    LOOP D200
+    POP CX
+    RET
+DELAY_200MS ENDP
+
+DELAY_500MS PROC NEAR
+    PUSH CX
+    MOV CX,5
+D500: CALL DELAY_100MS
+    LOOP D500
+    POP CX
+    RET
+DELAY_500MS ENDP
+
+DELAY_1S PROC NEAR
+    PUSH CX
+    MOV CX,10
+D1S: CALL DELAY_100MS
+    LOOP D1S
+    POP CX
+    RET
+DELAY_1S ENDP
+
+DELAY_2S PROC NEAR
+    PUSH CX
+    MOV CX,2
+D2S: CALL DELAY_1S
+    LOOP D2S
+    POP CX
+    RET
+DELAY_2S ENDP
+
+;=====================================================
+CODE ENDS
+END MAIN

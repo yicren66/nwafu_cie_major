@@ -1,0 +1,963 @@
+/*	      步进电机控制综合实验
+;	       ⑴0～9号键作数字键
+;          ⑵控制键有: A--正反转切换键，控制电机的正反转
+;	             B--提高转速，12级转速
+;	             C--降低转速
+;	             D--输入需要转动的步数后，按这个键，如果步数为零，一直转下去，按任意键停下；
+;                                                           如果步数不为零，转动指定步数后停下。
+;	   LED7显示正反转：0代表正转，1代表反转
+;	   LED6显示模式号（1-4）
+;	   LED5显示第几级转速
+;	   LED3..0转动步数				*/
+
+
+#define PA_Addr		0x270
+#define	IO8259_0	0x250
+#define IO8259_1	0x251
+#define Con_8253	0x263
+#define T0_8253		0x260
+#define IO8255_Con	0x273
+#define IO8255_PC	0x272
+
+extern void outportb( unsigned int, char);						//写I/O
+extern char inportb( unsigned int );							//读I/O
+extern void enable( void );										//开中断
+extern void disable( void );									//关中断
+extern void setvect( int, void interrupt(*isr)( void ) );		//写中断向量
+extern void interrupt( far *  getvect( int __interruptno ))( );	//读中断向量
+
+#define	u8	unsigned char
+#define u16 unsigned int
+
+//==============================
+//  运行模式定义
+//==============================
+typedef enum {
+    MODE_TIMER   = 1,    // 定时模式：倒计时到 0 自动停止
+    MODE_STANDARD= 2,    // 标准模式：持续运行
+    MODE_ECO     = 3,    // 省电模式：运行一会停止一会
+    MODE_SMART   = 4     // 智能模式：延时一段时间后开始运行
+} FanMode;
+
+// 8253(T0) 计数初值：0x0210(BCD)=210，若CLK0=1MHz，则中断频率约 1e6/210 ≈ 4761Hz
+#define TICKS_PER_SECOND  4761
+
+//对键盘、数码管管理器初始化
+extern void cInitKeyDisplay();
+//将pBuffer指向的8字节缓冲区内容显示于F5区数码管上
+extern void cDisplay8(u8* pBuffer);
+//接收一个16 进制键值，如果没有按键，返回0xff
+extern u8 cGetKeyA();	
+
+
+//液晶屏输出部分
+#define WR_COM_AD_L		0x244				//写左半屏指令地址
+#define WR_COM_AD_R		0x240				//写右半屏指令地址
+#define WR_DATA_AD_L 	0x246				//写左半屏数据地址	
+#define WR_DATA_AD_R	0x242				//写右半屏数据地址
+#define RD_BUSY_AD 		0x241				//查忙地址
+#define RD_DATA_AD 		0x243				//读数据地址
+
+#define X 			0xB8							//起始显示行基址
+#define Y			0x40							//起始显示列基址
+#define FirstLine	0xC0							//起始显示行
+
+extern void outportb( unsigned int, char);
+extern char inportb( unsigned int );
+
+//--  文字:  欢  --
+u8 Line1_1[] = {
+		0x14,0x24,0x44,0x84,0x64,0x1C,0x20,0x18,0x0F,0xE8,0x08,0x08,0x28,0x18,0x08,0x00,
+		0x20,0x10,0x4C,0x43,0x43,0x2C,0x20,0x10,0x0C,0x03,0x06,0x18,0x30,0x60,0x20,0x00};
+//--  文字:  迎  --
+u8 Line1_2[] = {
+		0x40,0x41,0xCE,0x04,0x00,0xFC,0x04,0x02,0x02,0xFC,0x04,0x04,0x04,0xFC,0x00,0x00,
+		0x40,0x20,0x1F,0x20,0x40,0x47,0x42,0x41,0x40,0x5F,0x40,0x42,0x44,0x43,0x40,0x00};
+//--  文字:  使  --
+u8 Line1_3[] = {
+		0x40,0x20,0xF0,0x1C,0x07,0xF2,0x94,0x94,0x94,0xFF,0x94,0x94,0x94,0xF4,0x04,0x00,
+		0x00,0x00,0x7F,0x00,0x40,0x41,0x22,0x14,0x0C,0x13,0x10,0x30,0x20,0x61,0x20,0x00};
+//--  文字:  用  --
+u8 Line1_4[] = {
+		0x00,0x00,0x00,0xFE,0x22,0x22,0x22,0x22,0xFE,0x22,0x22,0x22,0x22,0xFE,0x00,0x00,
+		0x80,0x40,0x30,0x0F,0x02,0x02,0x02,0x02,0xFF,0x02,0x02,0x42,0x82,0x7F,0x00,0x00};
+//--  文字:  风  --
+u8 Line2_1[] = {
+	0x00,0x00,0x00,0xFE,0x02,0x12,0x22,0x42,0x82,0x7A,0x12,0x02,0xFE,0x00,0x00,0x00,
+	0x40,0x20,0x18,0x07,0x10,0x08,0x04,0x02,0x01,0x06,0x1C,0x00,0x0F,0x30,0x7C,0x00
+	};
+//--  文字:  扇  --
+u8 Line2_2[] = {
+	0x00,0x00,0xFC,0x14,0x54,0x54,0x54,0xD5,0x16,0x54,0x54,0x54,0x54,0xDC,0x00,0x00,
+	0x40,0x30,0x0F,0x10,0x11,0x4A,0x84,0x7F,0x00,0x10,0x09,0x46,0x82,0x7F,0x00,0x00
+	};
+//--  文字:  控  --
+u8 Line2_3[] = {
+	0x08,0x08,0x08,0xFF,0x88,0x48,0x00,0x98,0x48,0x28,0x0A,0x2C,0x48,0xD8,0x08,0x00,
+	0x02,0x42,0x81,0x7F,0x00,0x00,0x40,0x42,0x42,0x42,0x7E,0x42,0x42,0x42,0x40,0x00
+	};
+//--  文字:  制  --
+u8 Line2_4[] = {
+	0x00,0x50,0x4F,0x4A,0x48,0xFF,0x48,0x48,0x48,0x00,0xFC,0x00,0x00,0xFF,0x00,0x00,
+	0x00,0x00,0x3F,0x01,0x01,0xFF,0x21,0x61,0x3F,0x00,0x0F,0x40,0x80,0x7F,0x00,0x00
+	};
+//--  文字:  系  --
+u8 Line2_5[] = {
+	0x00,0x00,0x02,0x22,0xB2,0xAA,0x66,0x62,0x22,0x11,0x4D,0x81,0x01,0x01,0x00,0x00,
+	0x00,0x40,0x21,0x13,0x09,0x05,0x41,0x81,0x7F,0x01,0x05,0x09,0x13,0x62,0x00,0x00
+	};
+//--  文字:  统  --		
+u8 Line2_6[] = {
+	0x20,0x30,0x2C,0xA3,0x60,0x10,0x84,0xC4,0xA4,0x9D,0x86,0x84,0xA4,0xC4,0x84,0x00,
+	0x20,0x22,0x23,0x12,0x12,0x92,0x40,0x30,0x0F,0x00,0x00,0x3F,0x40,0x41,0x70,0x00
+	};
+
+//--  文字:  正  --		
+u8 Line3_1[] = {
+	0x00,0x02,0x02,0xC2,0x02,0x02,0x02,0x02,0xFE,0x82,0x82,0x82,0x82,0x82,0x02,0x00,
+	0x20,0x20,0x20,0x3F,0x20,0x20,0x20,0x20,0x3F,0x20,0x20,0x20,0x20,0x20,0x20,0x00
+	};
+//--  文字:  在  --		
+u8 Line3_2[] = {
+	0x00,0x04,0x04,0xC4,0x64,0x9C,0x87,0x84,0x84,0xE4,0x84,0x84,0x84,0x84,0x04,0x00,
+	0x04,0x02,0x01,0x7F,0x00,0x20,0x20,0x20,0x20,0x3F,0x20,0x20,0x20,0x20,0x20,0x00
+	};
+//--  文字:  运  --		
+u8 Line3_3[] = {
+	0x40,0x41,0xCE,0x04,0x00,0x20,0x22,0xA2,0x62,0x22,0xA2,0x22,0x22,0x22,0x20,0x00,
+	0x40,0x20,0x1F,0x20,0x28,0x4C,0x4A,0x49,0x48,0x4C,0x44,0x45,0x5E,0x4C,0x40,0x00
+	};
+//--  文字:  行  --		
+u8 Line3_4[] = {
+	0x10,0x08,0x84,0xC6,0x73,0x22,0x40,0x44,0x44,0x44,0xC4,0x44,0x44,0x44,0x40,0x00,
+	0x02,0x01,0x00,0xFF,0x00,0x00,0x00,0x00,0x40,0x80,0x7F,0x00,0x00,0x00,0x00,0x00
+	};	
+//--  文字:  暂  --		
+u8 Line3_5[] = {
+	0x80,0x92,0x9A,0x96,0xFB,0x52,0x52,0x80,0x7E,0x12,0x12,0x12,0xF2,0x12,0x10,0x00,
+	0x00,0x00,0x00,0x7E,0x4B,0x4A,0x4B,0x4A,0x4A,0x4A,0x4A,0x7E,0x01,0x00,0x00,0x00
+	};	
+//--  文字:  停  --		
+u8 Line3_6[] = {
+	0x80,0x40,0x20,0xF8,0x07,0x02,0x04,0x74,0x54,0x55,0x56,0x54,0x74,0x04,0x04,0x00,
+	0x00,0x00,0x00,0xFF,0x00,0x03,0x01,0x05,0x45,0x85,0x7D,0x05,0x05,0x05,0x03,0x00
+	};	
+//--  文字:  止  --		
+u8 Line3_7[] = {
+	0x00,0x00,0x00,0x00,0xF0,0x00,0x00,0x00,0xFF,0x40,0x40,0x40,0x40,0x40,0x00,0x00,
+	0x40,0x40,0x40,0x40,0x7F,0x40,0x40,0x40,0x7F,0x40,0x40,0x40,0x40,0x40,0x40,0x00
+	};	
+//--  文字:  转  --		
+u8 Line4_1[] = {
+	0xC8,0xA8,0x9C,0xEB,0x88,0x88,0x88,0x40,0x48,0xF8,0x4F,0x48,0x48,0x48,0x40,0x00,
+	0x08,0x08,0x04,0xFF,0x04,0x04,0x00,0x02,0x0B,0x12,0x22,0xD2,0x0E,0x02,0x00,0x00
+	};	
+//--  文字:  速  --		
+u8 Line4_2[] = {
+	0x40,0x42,0xCC,0x00,0x04,0xE4,0x24,0x24,0xFF,0x24,0x24,0x24,0xE4,0x04,0x00,0x00,
+	0x40,0x20,0x1F,0x20,0x48,0x49,0x45,0x43,0x7F,0x41,0x43,0x45,0x4D,0x40,0x40,0x00
+	};	
+//--  文字:  上  --		
+u8 Line4_3[] = {
+	0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFE,0x40,0x40,0x40,0x40,0x40,0x00,0x00,0x00,
+	0x00,0x40,0x40,0x40,0x40,0x40,0x40,0x7F,0x40,0x40,0x40,0x40,0x40,0x60,0x40,0x00
+	};	
+//--  文字:  升  --		
+u8 Line4_4[] = {
+	0x00,0x40,0x44,0x44,0x44,0xFE,0x42,0x42,0x40,0x40,0xFE,0x40,0x40,0x60,0x40,0x00,
+	0x00,0x40,0x20,0x10,0x0C,0x03,0x00,0x00,0x00,0x00,0x7F,0x00,0x00,0x00,0x00,0x00
+	};	
+//--  文字:  下  --		
+u8 Line4_5[] = {
+	0x00,0x02,0x02,0x02,0x02,0x02,0x02,0xFE,0x22,0x62,0xC2,0x82,0x02,0x03,0x02,0x00,
+	0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x7F,0x00,0x00,0x01,0x00,0x00,0x00,0x00,0x00
+	};	
+//--  文字:  降  --		
+u8 Line4_6[] = {
+	0x00,0xFE,0x22,0x5A,0x86,0x00,0x48,0x44,0x2B,0xD2,0x2A,0x26,0x42,0x40,0x40,0x00,
+	0x00,0xFF,0x02,0x04,0x03,0x00,0x0D,0x09,0x09,0xFF,0x09,0x09,0x09,0x08,0x00,0x00
+	};	
+//--  文字: 向  --		
+u8 Line5_1[] = {
+	0x00,0xf8,0x08,0x08,0x0c,0xca,0x49,0x48,0x48,0xc8,0x08,0x08,0x08,0xfc,0x08,0x00,
+	0x00,0xff,0x00,0x00,0x00,0x0f,0x04,0x04,0x04,0x0f,0x00,0x40,0x80,0x7f,0x00,0x00
+	};
+//--  文字: 改  --		
+u8 Line5_2[] = {
+	0x04,0xc4,0x44,0x44,0x44,0xfe,0x44,0x20,0xdf,0x10,0x10,0x10,0xf0,0x18,0x10,0x00,
+	0x00,0x7f,0x20,0x20,0x10,0x90,0x80,0x40,0x21,0x16,0x08,0x16,0x61,0xc0,0x40,0x00
+	};
+//--  文字: 变  --		
+u8 Line5_3[] = {
+	0x00,0x84,0x44,0x34,0x04,0xfc,0x05,0x06,0x04,0xfc,0x04,0x14,0x66,0xc4,0x00,0x00,
+	0x00,0x00,0x80,0x81,0x43,0x45,0x29,0x11,0x29,0x25,0x43,0x41,0xc0,0x40,0x00,0x00
+	};
+//***************************************
+//基本控制		
+//***************************************					
+//写左半屏控制指令
+void WRComL(unsigned char _data)
+{
+	outportb(WR_COM_AD_L, _data);
+	while (inportb(RD_BUSY_AD) & 0x80)	//检查液晶显示是否处于忙状态
+	{;}
+}
+
+//写右半屏控制指令
+void WRComR(unsigned char _data)
+{
+	outportb(WR_COM_AD_R, _data);
+	while (inportb(RD_BUSY_AD) & 0x80)	//检查液晶显示是否处于忙状态
+	{;}
+}
+
+//写左半屏数据
+void WRDataL(unsigned char _data)
+{
+	outportb(WR_DATA_AD_L, _data);
+	while (inportb(RD_BUSY_AD) & 0x80)	//检查液晶显示是否处于忙状态
+	{;}
+}
+
+//写右半屏数据
+void WRDataR(unsigned char _data)
+{
+	outportb(WR_DATA_AD_R, _data);
+	while (inportb(RD_BUSY_AD) & 0x80)	//检查液晶显示是否处于忙状态
+	{;}
+}
+
+//显示左半屏数据，count-显示数据个数
+void DisplayL(unsigned char *pt, char count)
+{
+	while (count--)
+	{
+		WRDataL(*pt++);			//写左半屏数据
+	}
+}
+
+//显示右半屏数据，count-显示数据个数
+void DisplayR(unsigned char * pt, char count)
+{
+	while (count--)
+	{
+		WRDataR(*pt++);			//写右半屏数据
+	}
+}
+
+//设置左半屏起始显示行列地址,x-X起始行序数(0-7)，y-Y起始列序数(0-63)
+void SETXYL(unsigned char x, unsigned char y)
+{
+	WRComL(x+X);				//行地址=行序数+行基址
+	WRComL(y+Y);				//列地址=列序数+列基址
+}
+
+//设置右半屏起始显示行列地址,x:X起始行序数(0-7)，y:Y起始列序数(0-63)
+void SETXYR(unsigned char x, unsigned char y)
+{
+	WRComR(x+X);				//行地址=行序数+行基址
+	WRComR(y+Y);				//列地址=列序数+列基址
+}
+
+//***************************************
+//显示图形		
+//***************************************
+//显示左半屏一行图形,A-X起始行序数(0-7)，B-Y起始列地址序数(0-63)
+void LineDisL(unsigned char x, unsigned char y, unsigned char * pt)
+{
+	SETXYL(x,y);				//设置起始显示行列
+	DisplayL(pt, 64);			//显示数据
+}
+
+//显示右半屏一行图形,A-X起始行地址序数(0-7)，B-Y起始列地址序数(0-63)
+void LineDisR(unsigned char x, unsigned char y, unsigned char * pt)
+{
+	SETXYR(x,y);				//设置起始显示行列
+	DisplayR(pt, 64);			//显示数据
+}
+
+//***************************************
+//显示字体，显示一个数据要占用X行两行位置
+//***************************************
+//右半屏显示一个字节/字：x-起始显示行序数X(0-7)；y-起始显示列序数Y(0-63)；pt-显示字数据首地址
+void ByteDisR(unsigned char x, unsigned char y,unsigned char * pt)
+{
+	SETXYR(x,y);			//设置起始显示行列地址
+	DisplayR(pt, 8);			//显示上半行数据
+	SETXYR(x+1,y);			//设置起始显示行列地址
+	DisplayR(pt+8, 8);		//显示下半行数据
+}
+
+void WordDisR(unsigned char x, unsigned char y,unsigned char * pt)
+{
+	SETXYR(x,y);			//设置起始显示行列地址
+	DisplayR(pt, 16);		//显示上半行数据
+	SETXYR(x+1,y);			//设置起始显示行列地址
+	DisplayR(pt+16, 16);	//显示下半行数据
+}
+
+//左半屏显示一个字节/字：x-起始显示行序数X(0-7)；y-起始显示列序数Y(0-63)；pt-显示字数据首地址
+void ByteDisL(unsigned char x, unsigned char y,unsigned char * pt)
+{
+	SETXYL(x,y);			//设置起始显示行列地址
+	DisplayL(pt, 8);		//显示上半行数据
+	SETXYL(x+1,y);			//设置起始显示行列地址
+	DisplayL(pt+8, 8);		//显示下半行数据
+}
+
+void WordDisL(unsigned char x, unsigned char y,unsigned char * pt)
+{
+	SETXYL(x,y);			//设置起始显示行列地址
+	DisplayL(pt, 16);		//显示上半行数据
+	SETXYL(x+1,y);			//设置起始显示行列地址
+	DisplayL(pt+16, 16);	//显示下半行数据
+}
+//清屏
+void LCDClear()
+{
+//清左半屏
+	unsigned char x,y;
+	char j;
+	x = 0;						//起始行，第0行
+	y = 0;						//起始列，第0列
+	for (x = 0; x < 8; x++)		//共8行
+	{
+		SETXYL(x,y);			//设置起始显示行列地址
+		j = 64;
+		while (j--)
+			WRDataL(0);
+	}
+//清右半屏
+	x = 0;						//起始行，第0行
+	y = 0;						//起始列，第0列
+	for (x = 0; x < 8; x++)		//共8行
+	{
+		SETXYR(x,y);			//设置起始显示行列地址
+		j = 64;
+		while (j--)
+			WRDataR(0);
+	}
+}
+
+//液晶初始化	
+void LCD_INIT()
+{
+	WRComL(0x3e);			//初始化左半屏，关显示
+	WRComL(FirstLine);		//设置起始显示行，第0行
+	WRComR(0x3e);			//初始化右半屏，关显示
+	WRComR(FirstLine);		//设置起始显示行，第0行
+	LCDClear();				//清屏
+	WRComL(0x3f);			//开显示
+	WRComR(0x3f);			//开显示
+}
+/*
+//第3行显示"STAR ES51PRO"
+void DisLine3()
+{
+	ByteDisL(4,16,Line2_1);			//第4行,第16列，左半屏，显示一个字节子程序
+	ByteDisL(4,24,Line2_2);
+	ByteDisL(4,32,Line2_3);
+	ByteDisL(4,40,Line2_4);
+	ByteDisL(4,48,Line2_5);
+	ByteDisL(4,56,Line2_6);
+	ByteDisR(4,0,Line2_7);			//右半屏字节显示数据
+	ByteDisR(4,8,Line2_8);
+	ByteDisR(4,16,Line2_9);
+	ByteDisR(4,24,Line2_10);
+	ByteDisR(4,32,Line2_11);
+	ByteDisR(4,40,Line2_12);
+}
+*/
+//显示"欢迎使用"
+void DisLine_Welcome1()
+{
+	WordDisL(2,32,Line1_1);		
+	WordDisL(2,48,Line1_2);		
+	WordDisR(2,0,Line1_3);		
+	WordDisR(2,16,Line1_4);
+}
+//显示"风扇控制系统"
+void DisLine_Welcome2()
+{
+	WordDisL(4,16,Line2_1);		
+	WordDisL(4,32,Line2_2);
+	WordDisL(4,48,Line2_3);
+	WordDisR(4,0,Line2_4);		
+	WordDisR(4,16,Line2_5);
+	WordDisR(4,32,Line2_6);
+}
+//显示"风扇正在运行"
+void DisLine_running()
+{
+	WordDisL(3,16,Line2_1);		
+	WordDisL(3,32,Line2_2);
+	WordDisL(3,48,Line3_1);
+	WordDisR(3,0,Line3_2);		
+	WordDisR(3,16,Line3_3);
+	WordDisR(3,32,Line3_4);
+}
+//显示"风扇暂停运行"
+void DisLine_Pause()
+{
+	WordDisL(3,16,Line2_1);		
+	WordDisL(3,32,Line2_2);
+	WordDisL(3,48,Line3_5);
+	WordDisR(3,0,Line3_6);		
+	WordDisR(3,16,Line3_3);
+	WordDisR(3,32,Line3_4);
+}
+//显示"风扇停止运行"
+void DisLine_Stop()
+{
+	WordDisL(3,16,Line2_1);		
+	WordDisL(3,32,Line2_2);
+	WordDisL(3,48,Line3_6);
+	WordDisR(3,0,Line3_7);		
+	WordDisR(3,16,Line3_3);
+	WordDisR(3,32,Line3_4);
+}
+//显示"风扇转速上升"
+void DisLine_Speedup()
+{
+	WordDisL(3,16,Line2_1);		
+	WordDisL(3,32,Line2_2);
+	WordDisL(3,48,Line4_1);
+	WordDisR(3,0,Line4_2);		
+	WordDisR(3,16,Line4_3);
+	WordDisR(3,32,Line4_4);
+}
+//显示"风扇转速下降"
+void DisLine_Speeddown()
+{
+	WordDisL(3,16,Line2_1);		
+	WordDisL(3,32,Line2_2);
+	WordDisL(3,48,Line4_1);
+	WordDisR(3,0,Line4_2);		
+	WordDisR(3,16,Line4_5);
+	WordDisR(3,32,Line4_6);
+}
+//显示"风扇转向改变"
+void DisLine_direction()
+{
+	WordDisL(3,16,Line2_1);		
+	WordDisL(3,32,Line2_2);
+	WordDisL(3,48,Line4_1);
+	WordDisR(3,0,Line5_1);		
+	WordDisR(3,16,Line5_2);
+	WordDisR(3,32,Line5_3);
+}
+//延时程序----欢迎界面停留一段时间
+void DelayTime()
+{
+	unsigned char i;
+	unsigned int j;
+	for (i = 0; i < 3; i++)
+	{
+		for (j = 0; j < 0xffff; j++)
+		{;}
+	}
+}
+
+//步进电机部分
+u8 StepControl;			//下一次送给步进电机的值
+u8 buffer[8];			//显示缓冲区，8个字节
+u8 SpeedNo;				//选择哪一级速度
+u8 StepDelay;			//转动一步后，延时常数
+u8 StartStepDelay;		//如果选择的速度快于启动速度，延时由长到短，最终使用对应的延时常数
+u8 StartStepDelay1;		//StartStepDelay
+u16 StepCount;			//转动步数
+u8 bClockwise;			// =1 顺时针方向  =0 逆时针方向转动
+u8 bNeedDisplay;		//已转动一步，需要显示新步数
+
+//==============================
+//  模式运行状态
+//==============================
+volatile u8     g_mode = MODE_TIMER;      // 当前模式（1~4）
+volatile u8     g_runState = 0;           // 0=停止 1=运行 2=暂停
+volatile u8     g_motorEnable = 0;        // 1=允许步进电机输出（仅控制风扇转动）
+
+volatile u16    g_timerRemainSec = 0;     // 定时模式：剩余秒数
+volatile u16    g_smartDelaySec  = 0;     // 智能模式：延时剩余秒数
+volatile u8     g_smartWaiting   = 0;     // 智能模式：是否处于延时等待阶段
+
+volatile u16    g_ecoRunSec      = 5;     // 省电模式：运行时长（秒）
+volatile u16    g_ecoStopSec     = 5;     // 省电模式：停止时长（秒）
+volatile u16    g_ecoPhaseRemain = 0;     // 省电模式：当前阶段剩余秒数
+volatile u8     g_ecoPhase       = 0;     // 0=运行阶段 1=停止阶段
+
+
+//==============================
+//  读取/写入 4 位十进制数（buffer[3..0]）
+//==============================
+u16 Read4DigitValue()
+{
+	return (((buffer[3] * 10 + buffer[2]) * 10 + buffer[1]) * 10 + buffer[0]);
+}
+
+void Write4DigitValue(u16 value)
+{
+	buffer[0] = (u8)(value % 10); value /= 10;
+	buffer[1] = (u8)(value % 10); value /= 10;
+	buffer[2] = (u8)(value % 10); value /= 10;
+	buffer[3] = (u8)(value % 10);
+}
+
+
+void PushDigit(u8 digit)
+{
+	buffer[3] = buffer[2];
+	buffer[2] = buffer[1];
+	buffer[1] = buffer[0];
+	buffer[0] = digit;
+}
+
+//==============================
+//  模式控制相关函数
+//==============================
+void StopFan()
+{
+	g_runState = 0;
+	g_motorEnable = 0;
+	g_timerRemainSec = 0;
+	g_smartDelaySec = 0;
+	g_smartWaiting = 0;
+	g_ecoPhaseRemain = 0;
+	LCDClear();
+	DisLine_Stop();
+}
+
+void PauseFan()
+{
+	if (g_runState == 1)
+	{
+		g_runState = 2;
+		g_motorEnable = 0;
+		LCDClear();
+		DisLine_Pause();
+	}
+}
+
+// 根据当前速度档位计算步进电机延时常数（保持原有速度控制方式）
+void CalcStepDelay()
+{
+	u8 StepDelayTab[] = {250,125,83,62,50,42,36,32,28,25,22,21};
+	StepDelay = StepDelayTab[SpeedNo];
+	if (StepDelay < 50)
+		StartStepDelay = 50;
+	else
+		StartStepDelay = StepDelay;
+	StartStepDelay1 = StartStepDelay;
+}
+
+// 进入某个模式（仅切换模式，不自动启动）
+void SetMode(u8 newMode)
+{
+	g_mode = newMode;
+	buffer[6] = g_mode;		// 数码管第 7 位显示模式编号 1~4
+
+	// 切换模式时默认暂停/停止输出，避免突然变速/变行为
+	g_motorEnable = 0;
+	g_runState = 0;
+
+	// 清理各模式运行参数
+	g_timerRemainSec = 0;
+	g_smartDelaySec = 0;
+	g_smartWaiting = 0;
+	g_ecoPhaseRemain = 0;
+	g_ecoPhase = 0;
+
+	// 显示区默认清零
+	Write4DigitValue(0);
+
+	LCDClear();
+	DisLine_Pause();		// LCD 提示当前处于“暂停/待机”
+}
+
+// 模式循环切换：定时→标准→省电→智能→定时...
+void ModeNext()
+{
+	if (g_mode == MODE_SMART)
+		SetMode(MODE_TIMER);
+	else
+		SetMode(g_mode + 1);
+}
+
+// 每秒触发一次：用于定时/省电/智能模式逻辑
+void ModeSecondTick()
+{
+	// 暂停/停止时不走模式定时逻辑
+	if (g_runState != 1)
+		return;
+
+	switch (g_mode)
+	{
+		case MODE_TIMER:
+			if (g_timerRemainSec)
+			{
+				g_timerRemainSec--;
+				Write4DigitValue(g_timerRemainSec);
+				if (g_timerRemainSec == 0)
+					StopFan();
+			}
+			break;
+
+		case MODE_STANDARD:
+			// 持续运行，无额外逻辑
+			break;
+
+		case MODE_ECO:
+			if (g_ecoPhaseRemain)
+			{
+				g_ecoPhaseRemain--;
+				Write4DigitValue(g_ecoPhaseRemain);
+			}
+			if (g_ecoPhaseRemain == 0)
+			{
+				// 阶段切换：运行<->停止
+				if (g_ecoPhase == 0)
+				{
+					// 进入停止阶段
+					g_ecoPhase = 1;
+					g_motorEnable = 0;
+					g_ecoPhaseRemain = g_ecoStopSec;
+				}
+				else
+				{
+					// 进入运行阶段
+					g_ecoPhase = 0;
+					g_motorEnable = 1;
+					g_ecoPhaseRemain = g_ecoRunSec;
+				}
+				Write4DigitValue(g_ecoPhaseRemain);
+			}
+			break;
+
+		case MODE_SMART:
+			if (g_smartWaiting)
+			{
+				if (g_smartDelaySec)
+				{
+					g_smartDelaySec--;
+					Write4DigitValue(g_smartDelaySec);
+				}
+				if (g_smartDelaySec == 0)
+				{
+					// 延时结束，开始运行
+					g_smartWaiting = 0;
+					g_motorEnable = 1;
+					LCDClear();
+					DisLine_running();
+				}
+			}
+			break;
+
+		default:
+			break;
+	}
+}
+
+// 按当前模式启动/继续运行（Start 键调用）
+void StartByMode()
+{
+	CalcStepDelay();
+	LCDClear();
+
+	switch (g_mode)
+	{
+		case MODE_TIMER:
+		{
+			// 若已在暂停且仍有剩余时间，则继续；否则读取新的定时时间（秒）
+			if (!(g_runState == 2 && g_timerRemainSec))
+				g_timerRemainSec = Read4DigitValue();
+			Write4DigitValue(g_timerRemainSec);
+			g_runState = 1;
+			g_motorEnable = 1;
+			DisLine_running();
+			break;
+		}
+
+		case MODE_STANDARD:
+			g_runState = 1;
+			g_motorEnable = 1;
+			DisLine_running();
+			break;
+
+		case MODE_ECO:
+		{
+			// 允许输入：buffer[1:0] 作为运行秒数，buffer[3:2] 作为停止秒数
+			// 若两者均为 0，则采用默认 5s/5s
+			u16 runSec  = (u16)(buffer[1] * 10 + buffer[0]);
+			u16 stopSec = (u16)(buffer[3] * 10 + buffer[2]);
+			if (runSec == 0 && stopSec == 0)
+			{
+				runSec = 5;
+				stopSec = 5;
+			}
+			if (runSec == 0)  runSec = 1;
+			if (stopSec == 0) stopSec = 1;
+
+			g_ecoRunSec = runSec;
+			g_ecoStopSec = stopSec;
+
+			// 初始进入运行阶段
+			g_ecoPhase = 0;
+			g_ecoPhaseRemain = g_ecoRunSec;
+
+			g_runState = 1;
+			g_motorEnable = 1;
+			Write4DigitValue(g_ecoPhaseRemain);
+			DisLine_running();
+			break;
+		}
+
+		case MODE_SMART:
+		{
+			// 若已在暂停且仍在等待/或已开始，则继续；否则读取新的延时（秒）
+			if (!(g_runState == 2 && (g_smartWaiting || g_motorEnable)))
+				g_smartDelaySec = Read4DigitValue();
+
+			if (g_smartDelaySec == 0)
+			{
+				// 立即运行
+				g_smartWaiting = 0;
+				g_runState = 1;
+				g_motorEnable = 1;
+				DisLine_running();
+			}
+			else
+			{
+				// 进入等待阶段（等待时 motorEnable=0）
+				g_smartWaiting = 1;
+				g_runState = 1;
+				g_motorEnable = 0;
+				Write4DigitValue(g_smartDelaySec);
+				DisLine_Pause();	// 等待期间 LCD 提示“暂停/待机”
+			}
+			break;
+		}
+
+		default:
+			break;
+	}
+}
+
+//转动方向
+void Direction()
+{
+	DisLine_direction();
+	if (bClockwise )
+	{
+		bClockwise = 0;
+		buffer[7] = 1;
+		StepControl = (StepControl >> 2) | (StepControl << 6);
+	}
+	else
+	{
+		bClockwise = 1;
+		buffer[7] = 0;
+		StepControl = (StepControl << 2) | (StepControl >> 6);
+	}
+}
+//速度加快
+void Speed_up()
+{
+	if (SpeedNo != 11)
+	{
+		SpeedNo++;
+		buffer[5] = SpeedNo;
+		LCDClear();
+		DisLine_Speedup();
+	}
+}
+//速度减慢
+void Speed_Down()
+{
+	if (SpeedNo)
+	{
+		SpeedNo--;
+		buffer[5] = SpeedNo;
+		LCDClear();
+		DisLine_Speeddown();
+	}
+}
+void Exec()
+{
+	// 按当前模式启动
+	StartByMode();
+}
+
+//转动步数-1
+void Step_SUB_1()
+{
+	u8 count = 4;
+	u8* pBuffer = buffer;
+	while(count--)
+	{
+		if (*pBuffer != 0)
+		{
+			*pBuffer -= 1;
+			break;
+		}
+		else
+			*pBuffer = 9;
+		pBuffer++;
+	};
+}
+
+void interrupt TIMER0(void)
+{
+	static u16 tick1s = 0;
+
+	//==============================
+	//  1 秒节拍（模式逻辑）
+	//==============================
+	tick1s++;
+	if (tick1s >= TICKS_PER_SECOND)
+	{
+		tick1s = 0;
+		ModeSecondTick();
+	}
+
+	//==============================
+	//  步进电机驱动（风扇转动）
+	//==============================
+	if (!g_motorEnable)
+		goto exit;
+
+	StartStepDelay = StartStepDelay - 1;
+	if (StartStepDelay)
+		goto exit;
+
+	if (StepDelay != StartStepDelay1)
+		StartStepDelay1--;
+
+	StartStepDelay = StartStepDelay1;
+
+	outportb(IO8255_PC, StepControl);
+
+	if (bClockwise)
+		StepControl = (StepControl << 1) | (StepControl >> 7);
+	else
+		StepControl = (StepControl >> 1) | (StepControl << 7);
+
+exit:
+	outportb(IO8259_0,0x20);
+}
+
+void Init8255()
+{
+	outportb(IO8255_Con,0x80);		//8255 PC输出
+	outportb(IO8255_PC, 0xff);		//0FFH->8255 PC
+}
+
+void Init8253()
+{
+	outportb(Con_8253,0x35);		//计数器T0设置在模式2状态,BCD码计数
+	outportb(T0_8253,0x10);			//CLK0/210
+	outportb(T0_8253,0x02);
+}
+
+void Init8259()
+{
+	outportb(IO8259_0,0x13);
+	outportb(IO8259_1,0x8);
+	outportb(IO8259_1,0x9);
+	outportb(IO8259_1,0xfe);
+}
+
+void main()
+{
+	u8 KeyResult;			//存放键值
+
+	bClockwise = 1;
+	StepControl = 0x33;		//下一次送给步进电机的值
+	bNeedDisplay = 0;
+	SpeedNo = 5;
+
+	Init8255();
+	Init8253();
+	Init8259();
+	setvect(8, TIMER0);		//初始化中断向量(IRQ0)
+
+	// 统一开启中断：步进电机是否转动由 g_motorEnable 控制
+	enable();
+
+	// 显示缓冲区：
+	// buffer[3..0]：输入/显示（定时剩余/智能延时/省电相位剩余）
+	// buffer[5]：速度档位
+	// buffer[6]：模式编号(1~4)
+	// buffer[7]：方向(0顺时针/1逆时针)
+	buffer[0] = 0;
+	buffer[1] = 0;
+	buffer[2] = 0;
+	buffer[3] = 0;
+	buffer[4] = 0x10;		//0x10 不显示
+	buffer[5] = SpeedNo;
+	buffer[6] = MODE_TIMER;
+	buffer[7] = 0;
+
+	// 初始化模式
+	g_mode = MODE_TIMER;
+	g_runState = 0;
+	g_motorEnable = 0;
+
+	cInitKeyDisplay();
+
+	LCD_INIT();
+	DelayTime();
+	DisLine_Welcome1();
+	DelayTime();
+	DisLine_Welcome2();
+	DelayTime();
+
+	// 上电默认停止（保持原有“未启动不转动”的体验）
+	StopFan();
+
+	while (1)
+	{
+		cDisplay8(buffer);		//刷新数码管显示
+
+		KeyResult = cGetKeyA();
+		if (KeyResult == 0xff)
+			continue;
+
+		// E(14)：切换模式；F(15)：停止/复位
+		if (KeyResult == 14)
+		{
+			ModeNext();
+			continue;
+		}
+		if (KeyResult == 15)
+		{
+			StopFan();
+			continue;
+		}
+
+		// 其它按键：若正在运行，先暂停再调整
+		PauseFan();
+
+		switch (KeyResult)
+		{
+			// 数字键（按照文档的映射习惯：0-2、4-6、8-A、D 对应 1-9、0）
+			case 0:  PushDigit(1); break;
+			case 1:  PushDigit(2); break;
+			case 2:  PushDigit(3); break;
+			case 4:  PushDigit(4); break;
+			case 5:  PushDigit(5); break;
+			case 6:  PushDigit(6); break;
+			case 8:  PushDigit(7); break;
+			case 9:  PushDigit(8); break;
+			case 10: PushDigit(9); break;
+			case 13: PushDigit(0); break;
+
+			// 控制键
+			case 3:	 Speed_up();   break;		// SpeedUp
+			case 7:	 Speed_Down(); break;		// SpeedDown
+			case 11: Direction();  break;		// TurnAround
+			case 12: Exec();       break;		// Start（内部改为 StartByMode）
+
+			default:
+				break;
+		}
+	}
+}

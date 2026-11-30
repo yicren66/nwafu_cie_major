@@ -1,0 +1,730 @@
+.MODEL TINY
+EXTRN InitKeyDisplay:NEAR, Display8:NEAR
+
+IO8259_0    EQU 0250H       ;8259偶地址
+IO8259_1    EQU 0251H       ;8259奇地址
+COM_ADDR    EQU 0263H       ;8253控制寄存器地址
+T0_ADDR     EQU 0260H       ;计数器0地址
+T1_ADDR     EQU 0261H       ;计数器1地址
+IO244       EQU 0240H       ;74LS244地址
+IO273       EQU 0240H       ;74LS273地址
+
+WR_COM_AD_L EQU 0234H       ;写左半屏指令地址
+WR_COM_AD_R EQU 0230H       ;写右半屏指令地址
+WR_DATA_AD_L EQU 0236H      ;写左半屏数据地址
+WR_DATA_AD_R EQU 0232H      ;写右半屏数据地址
+RD_BUSY_AD  EQU 0231H       ;查忙地址
+RD_DATA_AD  EQU 0233H       ;读数据地址
+X           EQU 0B8H        ;起始显示行基址
+Y           EQU 040H        ;起始显示列基址
+FirstLine   EQU 0C0H        ;起始显示行
+
+.STACK 100
+
+.DATA
+BUFFER      DB 8 DUP(0)     ;数码管显示缓冲区
+Counter     DB ?            ;中断计数（秒，BCD）
+USER        DB ?            ;成功抢答选手编号
+
+;--  文字: 第  --
+Char_DI     DB 04H,02H,0c9H,49H,4bH,4dH,49H,0fdH,4aH,49H,49H,4bH,7dH,01H,01H,00H
+            DB 20H,20H,23H,12H,12H,0aH,06H,7fH,02H,02H,12H,22H,12H,0eH,00H,00H
+;--  文字:  0  --
+Digit_0     DB 40H,0f0H,18H,88H,0c8H,78H,0f0H,00H,01H,07H,0dH,09H,08H,0eH,03H,00H
+;--  文字:  1  --
+Digit_1     DB 00H,10H,10H,0b8H,0f8H,00H,00H,00H,00H,08H,08H,0dH,0fH,08H,08H,00H
+;--  文字:  2  --
+Digit_2     DB 00H,10H,08H,08H,98H,0f0H,20H,00H,00H,0cH,0eH,0bH,09H,08H,08H,00H
+;--  文字:  3  --
+Digit_3     DB 00H,08H,88H,88H,0d8H,0f0H,00H,00H,00H,08H,08H,08H,0cH,07H,03H,00H
+;--  文字:  4  --
+Digit_4     DB 00H,80H,0e0H,30H,58H,0f8H,00H,00H,02H,03H,02H,02H,07H,0fH,02H,02H
+;--  文字:  5  --
+Digit_5     DB 00H,78H,78H,48H,48H,0c8H,00H,00H,00H,08H,08H,08H,0cH,06H,03H,00H
+;--  文字:  6  --
+Digit_6     DB 00H,0e0H,0f0H,48H,48H,0c8H,80H,00H,00H,07H,0eH,08H,08H,06H,07H,00H
+;--  文字:  7  --
+Digit_7     DB 00H,08H,08H,08H,0c8H,78H,18H,00H,00H,00H,0cH,07H,01H,00H,00H,00H
+;--  文字:  8  --
+Digit_8     DB 00H,70H,0d8H,0c8H,0c8H,78H,30H,00H,00H,0fH,0dH,08H,08H,0dH,07H,00H
+;--  文字:  9  --
+Digit_9     DB 00H,0f0H,98H,08H,08H,0b8H,0e0H,00H,00H,09H,09H,09H,0dH,07H,01H,00H
+;--  文字:  题  --
+Char_TI     DB 40H,40H,5fH,55H,0d5H,55H,5fH,40H,01H,0f9H,0dH,0ebH,09H,0f9H,01H,00H
+            DB 40H,30H,0eH,10H,3fH,22H,22H,22H,28H,25H,22H,21H,22H,25H,28H,00H
+
+ProblemNo   DB 1            ;题号
+Score_1     DB 0            ;选手1得分
+Score_2     DB 0
+Score_3     DB 0
+IFANSWERED  DB 0            ;抢答标志
+
+; === 新增变量：10秒准备阶段与违规检测 ===
+InPrePhase  DB 1            ;1=准备阶段，0=正式抢答（初始为1）
+Violator    DB 10H          ;违规选手编号（10H=无）
+
+.CODE
+START:
+    MOV DX, COM_ADDR
+    MOV AL, 34H
+    OUT DX, AL              ; T0 方式2
+
+    MOV DX, T0_ADDR
+    MOV AL, 0D0H
+    OUT DX, AL
+    MOV AL, 07H
+    OUT DX, AL              ; 初值2000
+
+    MOV DX, COM_ADDR
+    MOV AL, 74H
+    OUT DX, AL              ; T1 方式2
+
+    MOV DX, T1_ADDR
+    MOV AL, 0E8H
+    OUT DX, AL
+    MOV AL, 03H
+    OUT DX, AL              ; 初值1000
+
+    MOV AX, @DATA
+    MOV DS, AX
+    MOV ES, AX
+    NOP
+
+    CALL LCD_INIT
+    CALL InitKeyDisplay
+    CALL Init8259
+    CALL WriIntver
+
+    MOV Counter, 0
+    MOV USER, 10H
+    MOV Violator, 10H
+    MOV InPrePhase, 1       ; 启动时进入10秒准备
+
+    STI                     ; 开中断
+
+START1:
+    LEA SI, BUFFER
+    CALL Display8
+
+    CALL DisLine1
+    CALL DisLine2
+
+    ; ==============================
+    ; 主状态机：准备阶段 vs 正式抢答
+    ; ==============================
+    MOV AL, InPrePhase
+    CMP AL, 1
+    JNE DoNormalResponder
+
+    ; --- 准备阶段 ---
+    MOV AL, Counter
+    CMP AL, 10              ; 是否已满10秒？
+    JAE EndPrePhase
+
+    ; 未满10秒：检测违规抢答
+    CALL CheckViolate
+    JMP START1
+
+EndPrePhase:
+    ; 10秒结束，切换到正式抢答
+    MOV InPrePhase, 0
+    MOV Violator, 10H
+    MOV USER, 10H
+    CALL LedDisplay         ; 清除违规显示
+    ; fall through to normal mode
+
+DoNormalResponder:
+    CALL Responder
+    JMP START1
+
+; ==================== 子程序区 ====================
+
+Init8259 PROC NEAR
+    MOV DX, IO8259_0
+    MOV AL, 13H
+    OUT DX, AL              ; ICW1
+
+    MOV DX, IO8259_1
+    MOV AL, 08H
+    OUT DX, AL              ; ICW2
+
+    MOV AL, 09H
+    OUT DX, AL              ; ICW4
+
+    MOV AL, 0FEH            ; 只允许 IR0
+    OUT DX, AL              ; OCW1
+    RET
+Init8259 ENDP
+
+WriIntver PROC NEAR
+    PUSH ES
+    MOV AX, 0
+    MOV ES, AX
+    MOV DI, 20H             ; 08H * 4 = 20H
+    LEA AX, INT_0
+    STOSW
+    MOV AX, CS
+    STOSW
+    POP ES
+    RET
+WriIntver ENDP
+
+; === LedDisplay：统一显示逻辑 ===
+LedDisplay PROC NEAR
+    PUSH AX
+
+    MOV AL, InPrePhase
+    CMP AL, 1
+    JE  DISPLAY_PRE_PHASE
+
+    ; ===== 正式抢答阶段 =====
+    MOV AL, Counter
+    MOV AH, AL
+    AND AL, 0FH
+    MOV BUFFER, AL
+    AND AH, 0F0H
+    ROR AH, 4
+    MOV BUFFER+1, AH
+
+    MOV AL, 10H
+    MOV BUFFER+2, AL
+    MOV BUFFER+3, AL
+    MOV BUFFER+4, AL
+    MOV BUFFER+5, AL
+    MOV BUFFER+6, AL
+
+    MOV AL, USER
+    MOV BUFFER+7, AL
+    JMP LD_END
+
+DISPLAY_PRE_PHASE:
+    ; ===== 准备阶段：显示倒计时 + 违规编号 =====
+    MOV AL, Counter
+    MOV BL, 10
+    SUB BL, AL              ; 倒计时 = 10 - Counter
+    MOV AL, BL
+
+    MOV AH, AL
+    AND AL, 0FH
+    MOV BUFFER, AL
+    AND AH, 0F0H
+    ROR AH, 4
+    MOV BUFFER+1, AH
+
+    MOV AL, 10H
+    MOV BUFFER+2, AL
+    MOV BUFFER+3, AL
+    MOV BUFFER+4, AL
+    MOV BUFFER+5, AL
+    MOV BUFFER+6, AL
+
+    MOV AL, Violator
+    MOV BUFFER+7, AL
+
+LD_END:
+    POP AX
+    RET
+LedDisplay ENDP
+
+; === 检查违规抢答（仅在准备阶段调用）===
+CheckViolate PROC NEAR
+    PUSH AX
+    PUSH DX
+
+    MOV DX, IO244
+    IN  AL, DX
+    AND AL, 11110000B
+    NOT AL
+
+    ; 默认无违规
+    MOV Violator, 10H
+
+    TEST AL, 10H
+    JNZ VIOLATE1
+    TEST AL, 20H
+    JNZ VIOLATE2
+    TEST AL, 40H
+    JNZ VIOLATE3
+    JMP CV_END
+
+VIOLATE1:
+    MOV Violator, 1
+    JMP CV_UPDATE
+VIOLATE2:
+    MOV Violator, 2
+    JMP CV_UPDATE
+VIOLATE3:
+    MOV Violator, 3
+    JMP CV_UPDATE
+
+CV_UPDATE:
+    ; 直接更新 BUFFER（避免调用 LedDisplay 覆盖 Counter）
+    MOV AL, Counter
+    MOV BL, 10
+    SUB BL, AL
+    MOV AL, BL
+
+    MOV AH, AL
+    AND AL, 0FH
+    MOV BUFFER, AL
+    AND AH, 0F0H
+    ROR AH, 4
+    MOV BUFFER+1, AH
+
+    MOV BYTE PTR [BUFFER+2], 10H
+    MOV BYTE PTR [BUFFER+3], 10H
+    MOV BYTE PTR [BUFFER+4], 10H
+    MOV BYTE PTR [BUFFER+5], 10H
+    MOV BYTE PTR [BUFFER+6], 10H
+
+    ; 修复：不能 MOV 内存, 内存
+    MOV AL, Violator
+    MOV BUFFER+7, AL
+
+CV_END:
+    POP DX
+    POP AX
+    RET
+CheckViolate ENDP
+
+Responder PROC NEAR
+    PUSH AX
+    PUSH DX
+
+AGAIN:
+    MOV DX, IO244
+    IN AL, DX
+    AND AL, 11110000B
+    NOT AL
+
+    TEST AL, 80H
+    JNZ RESETNEAR
+
+    MOV AH, IFANSWERED
+    TEST AH, 1
+    JNZ TOENDNEAR
+
+    TEST AL, 10H
+    JNZ USER1
+
+    TEST AL, 20H
+    JNZ USER2
+
+    TEST AL, 40H
+    JNZ USER3
+
+NOUSER:
+    MOV USER, 10H
+    CALL LedDisplay
+    MOV DX, IO273
+    MOV AL, 00H
+    NOT AL
+    OUT DX, AL
+    JMP ResponderEnd
+
+USER1:
+    MOV USER, 1
+    MOV AL, Score_1
+    INC AL
+    MOV Score_1, AL
+    CALL LedDisplay
+    CALL DisLine2
+    MOV DX, IO273
+    MOV AL, 0F6H
+    OUT DX, AL
+    CALL DELAY
+    MOV AL, 0FEH
+    OUT DX, AL
+    MOV IFANSWERED, 1
+    JMP ResponderCLI
+
+RESETNEAR:
+    JMP RESET
+
+TOENDNEAR:
+    JMP ResponderEnd
+
+USER2:
+    MOV USER, 2
+    MOV AL, Score_2
+    INC AL
+    MOV Score_2, AL
+    CALL LedDisplay
+    CALL DisLine2
+    MOV DX, IO273
+    MOV AL, 0F5H
+    OUT DX, AL
+    CALL DELAY
+    MOV AL, 02H
+    NOT AL
+    OUT DX, AL
+    MOV IFANSWERED, 1
+    JMP ResponderCLI
+
+USER3:
+    MOV USER, 3
+    MOV AL, Score_3
+    INC AL
+    MOV Score_3, AL
+    CALL LedDisplay
+    CALL DisLine2
+    MOV DX, IO273
+    MOV AL, 0F3H
+    OUT DX, AL
+    CALL DELAY
+    MOV AL, 04H
+    NOT AL
+    OUT DX, AL
+    MOV IFANSWERED, 1
+    JMP ResponderCLI
+
+RESET:
+    MOV AL, IFANSWERED
+    TEST AL, 1
+    JZ ResponderEnd
+
+    MOV AL, ProblemNo
+    INC AL
+    MOV ProblemNo, AL
+    MOV Counter, 0
+    MOV USER, 10H
+    MOV IFANSWERED, 0
+    ; 注意：RESET 后不重新进入10秒准备（符合题意）
+    CALL LedDisplay
+    CALL DisLine1
+    MOV AL, 00H
+    NOT AL
+    OUT DX, AL
+    MOV AL, 0FEH
+    MOV DX, IO8259_1
+    OUT DX, AL
+    JMP ResponderEnd
+
+ResponderCLI:
+    MOV AL, 0FFH
+    MOV DX, IO8259_1
+    OUT DX, AL
+
+ResponderEnd:
+    POP DX
+    POP AX
+    RET
+Responder ENDP
+
+INT_0:
+    PUSH DX
+    PUSH AX
+    MOV AL, Counter
+    ADD AL, 1
+    DAA
+    MOV Counter, AL
+    MOV DX, IO8259_0
+    MOV AL, 20H
+    OUT DX, AL
+    POP AX
+    POP DX
+    IRET
+
+DELAY PROC NEAR
+    PUSH CX
+    MOV CX, 0
+    LOOP $
+    POP CX
+    RET
+DELAY ENDP
+
+DisLine1 PROC NEAR
+    LEA SI, Char_DI
+    MOV AL, 0
+    MOV AH, 0
+    CALL WordDISL
+
+    XOR AH, AH
+    MOV AL, ProblemNo
+    MOV BL, 10
+    DIV BL
+    SAL AL, 4
+    LEA SI, Digit_0
+    PUSH AX
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 0
+    MOV AH, 16
+    CALL ByteDISL
+    POP AX
+    MOV AL, AH
+    SAL AL, 4
+    LEA SI, Digit_0
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 0
+    MOV AH, 24
+    CALL ByteDISL
+
+    LEA SI, Char_TI
+    MOV AL, 0
+    MOV AH, 32
+    CALL WordDISL
+    RET
+DisLine1 ENDP
+
+DisLine2 PROC NEAR
+    MOV AH, 0
+    MOV AL, Score_1
+    MOV BL, 10
+    DIV BL
+    SAL AL, 4
+    LEA SI, Digit_0
+    PUSH AX
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 3
+    MOV AH, 0
+    CALL ByteDISL
+    POP AX
+    MOV AL, AH
+    SAL AL, 4
+    LEA SI, Digit_0
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 3
+    MOV AH, 8
+    CALL ByteDISL
+
+    MOV AH, 0
+    MOV AL, Score_2
+    MOV BL, 10
+    DIV BL
+    SAL AL, 4
+    LEA SI, Digit_0
+    PUSH AX
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 3
+    MOV AH, 56
+    CALL ByteDISL
+    POP AX
+    MOV AL, AH
+    SAL AL, 4
+    LEA SI, Digit_0
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 3
+    MOV AH, 0
+    CALL ByteDISR
+
+    MOV AH, 0
+    MOV AL, Score_3
+    MOV BL, 10
+    DIV BL
+    SAL AL, 4
+    LEA SI, Digit_0
+    PUSH AX
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 3
+    MOV AH, 48
+    CALL ByteDISR
+    POP AX
+    MOV AL, AH
+    SAL AL, 4
+    LEA SI, Digit_0
+    MOV AH, 0
+    ADD SI, AX
+    MOV AL, 3
+    MOV AH, 56
+    CALL ByteDISR
+    RET
+DisLine2 ENDP
+
+LCD_INIT PROC NEAR
+    MOV AL, 3EH
+    CALL WRComL
+    MOV AL, FirstLine
+    CALL WRComL
+    MOV AL, 3EH
+    CALL WRComR
+    MOV AL, FirstLine
+    CALL WRComR
+    CALL LCDClear
+    MOV AL, 3FH
+    CALL WRComL
+    MOV AL, 3FH
+    CALL WRComR
+    RET
+LCD_INIT ENDP
+
+LCDClear PROC NEAR
+    MOV AL, 0
+    MOV AH, 0
+LCDClearL1:
+    PUSH AX
+    MOV CX, 64
+    CALL SETXYL
+LCDClearL2:
+    MOV AL, 0
+    CALL WRDATAL
+    LOOP LCDClearL2
+    POP AX
+    INC AL
+    CMP AL, 8
+    JNZ LCDClearL1
+
+    MOV AL, 0
+    MOV AH, 0
+LCDClearR1:
+    PUSH AX
+    MOV CX, 64
+    CALL SETXYR
+LCDClearR2:
+    XOR AL, AL
+    CALL WRDATAR
+    LOOP LCDClearR2
+    POP AX
+    INC AL
+    CMP AL, 8
+    JNZ LCDClearR1
+    RET
+LCDClear ENDP
+
+ByteDisL PROC NEAR
+    MOV CX, 8
+    CALL DispL
+    RET
+ByteDisL ENDP
+
+WordDisL PROC NEAR
+    MOV CX, 16
+    CALL DispL
+    RET
+WordDisL ENDP
+
+DispL PROC NEAR
+    PUSH AX
+    PUSH CX
+    CALL SETXYL
+    CALL DisplayL
+    POP CX
+    POP AX
+    INC AL
+    CALL SETXYL
+    CALL DisplayL
+    RET
+DispL ENDP
+
+ByteDisR PROC NEAR
+    MOV CX, 8
+    CALL DispR
+    RET
+ByteDisR ENDP
+
+WordDisR PROC NEAR
+    MOV CX, 16
+    CALL DispR
+    RET
+WordDisR ENDP
+
+DispR PROC NEAR
+    PUSH AX
+    PUSH CX
+    CALL SETXYR
+    CALL DisplayR
+    POP CX
+    POP AX
+    INC AL
+    CALL SETXYR
+    CALL DisplayR
+    RET
+DispR ENDP
+
+LineDisL PROC NEAR
+    MOV CX, 64
+    CALL SETXYL
+    CALL DisplayL
+    RET
+LineDisL ENDP
+
+LineDisR PROC NEAR
+    MOV CX, 64
+    CALL SETXYR
+    CALL DisplayR
+    RET
+LineDisR ENDP
+
+DisplayL PROC NEAR
+    LODSB
+    CALL WRDataL
+    LOOP DisplayL
+    RET
+DisplayL ENDP
+
+DisplayR PROC NEAR
+    LODSB
+    CALL WRDataR
+    LOOP DisplayR
+    RET
+DisplayR ENDP
+
+SETXYL PROC NEAR
+    OR AL, X
+    CALL WRComL
+    MOV AL, AH
+    OR AL, Y
+    CALL WRComL
+    RET
+SETXYL ENDP
+
+SETXYR PROC NEAR
+    OR AL, X
+    CALL WRComR
+    MOV AL, AH
+    OR AL, Y
+    CALL WRComR
+    RET
+SETXYR ENDP
+
+WRComL PROC NEAR
+    MOV DX, WR_COM_AD_L
+    OUT DX, AL
+WRComL1:
+    MOV DX, RD_BUSY_AD
+    IN AL, DX
+    TEST AL, 80H
+    JNZ WRComL1
+    RET
+WRComL ENDP
+
+WRComR PROC NEAR
+    MOV DX, WR_COM_AD_R
+    OUT DX, AL
+WRComR1:
+    MOV DX, RD_BUSY_AD
+    IN AL, DX
+    TEST AL, 80H
+    JNZ WRComR1
+    RET
+WRComR ENDP
+
+WRDataL PROC NEAR
+    MOV DX, WR_DATA_AD_L
+    OUT DX, AL
+WRDataL1:
+    MOV DX, RD_BUSY_AD
+    IN AL, DX
+    TEST AL, 80H
+    JNZ WRDataL1
+    RET
+WRDataL ENDP
+
+WRDataR PROC NEAR
+    MOV DX, WR_DATA_AD_R
+    OUT DX, AL
+WRDataR1:
+    MOV DX, RD_BUSY_AD
+    IN AL, DX
+    TEST AL, 80H
+    JNZ WRDataR1
+    RET
+WRDataR ENDP
+
+END START

@@ -1,0 +1,11 @@
+D3区 ：CS、A0、A1	——	A3区 ：CS1、A0、A1
+D3区 ：PC0、PC1	——	F5区 ：KL1、KL2
+D3区 ：PC7	——	F8区：Ctrl(蜂鸣器)
+D3区 ：JP20（PB）、B、C	——	F5区 ：A、B、C
+B3区 ：CS、A0	——	A3区 ：CS3、A0
+B3区 ：INT、INTA	——	A3区 ：INTR、INTA
+B3区 ：IR0	——	C4区 ：OUT0
+C4区 ：CS（8253）、A0、A1	——	A3区 ：CS2、A0、A1
+C4区 ：GATE	——	C1区 ：VCC
+C4区 ：CLK0	——	B2区 ：62.5K
+A1区：	#CS、RW、RS、#CS1/2	——	A3区：	#CS5、A0、A1、A2

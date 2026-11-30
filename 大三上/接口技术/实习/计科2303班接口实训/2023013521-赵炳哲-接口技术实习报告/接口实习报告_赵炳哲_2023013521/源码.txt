@@ -1,0 +1,616 @@
+;==============================================
+; 电话计费系统模拟程序
+; 文件名: TELEPHONE_BILLING_FINAL.ASM
+; 硬件平台: SUN ES86PCIU+
+;==============================================
+
+.MODEL TINY
+.STACK 100
+
+; 8255端口定义
+COM_8255 EQU 0273H
+PA_8255 EQU 0270H    ; 数码管段码
+PB_8255 EQU 0271H    ; 数码管位选
+PC_8255 EQU 0272H    ; 控制信号
+
+; 简单I/O端口定义 (B4区)
+IO_INPUT EQU 0230H   ; 74HC244输入端口
+IO_OUTPUT EQU 0230H  ; 74HC273输出端口
+
+; ADC0809端口定义
+ADC0809 EQU 0250H
+
+; 数据段
+.DATA
+; 步进电机相序表 (单四拍) - 使用第二段代码的相序
+STEPPER_PHASE DB 00000001b, 00000010b, 00000100b, 00001000b
+
+; 数码管段码表 (共阴极LG4042AH)
+; 0-9, 小数点, A, b, C, d, E, F, 消隐, H, L, P, -, 空格
+SEG_TAB DB 3FH, 06H, 5BH, 4FH, 66H, 6DH, 7DH, 07H, 7FH, 6FH  ; 0-9
+        DB 80H, 77H, 7CH, 39H, 5EH, 79H, 71H, 00H           ; 小数点, A-F, 消隐
+        DB 76H, 38H, 73H, 40H, 00H                          ; H, L, P, -, 空格
+
+; 变量定义
+BUFFER DB 8 DUP(?)          ; 显示缓冲区
+BALANCE DW 1000             ; 余额 (单位: 分)
+CALL_TIME DW 0              ; 通话时间 (秒)
+CALL_RATE DB 10             ; 费率 (10分/分钟)
+IS_OFFHOOK DB 0             ; 摘机状态 (0:挂机, 1:摘机)
+VOLUME DB 0                 ; 音量值
+STEPPER_POS DB 0            ; 步进电机当前位置
+BEEP_COUNT DB 0             ; 蜂鸣器计数
+LED_STATE DB 0              ; LED状态
+MINUTE_COUNT DB 0           ; 分钟计数
+LAST_SECOND DB 0            ; 上一次秒数
+STATE_CHAR DB 0             ; 状态字符
+
+; 代码段
+.CODE
+START:
+    MOV AX, @DATA
+    MOV DS, AX
+    MOV ES, AX
+    
+    ; 初始化8255
+    CALL INIT_8255
+    
+    ; 初始化系统
+    CALL INIT_SYSTEM
+    
+MAIN_LOOP:
+    ; 检测摘机/挂机状态
+    CALL CHECK_HOOK_STATUS
+    
+    ; 如果摘机状态，处理通话
+    CMP IS_OFFHOOK, 1
+    JNE DISPLAY_INFO
+    
+    ; 处理通话计费
+    CALL PROCESS_CALL
+    JMP UPDATE_DISPLAY_
+
+DISPLAY_INFO:
+    ; 挂机状态处理
+    CALL IDLE_PROCESSING
+
+UPDATE_DISPLAY_:
+    ; 更新显示信息
+    CALL UPDATE_DISPLAY
+    
+    ; 读取音量控制
+    CALL READ_VOLUME
+    
+    ; 控制蜂鸣器
+    CALL BEEP_CONTROL
+    
+    ; 控制LED显示
+    CALL LED_CONTROL
+    
+    ; 显示缓冲区内容
+    CALL DISPLAY_BUFFER
+    
+    ; 短暂延时
+    CALL DELAY_10MS
+    
+    JMP MAIN_LOOP
+
+;==============================================
+; 初始化8255 - 使用第一段代码的配置
+;==============================================
+INIT_8255 PROC NEAR
+    MOV DX, COM_8255
+    MOV AL, 10000000b       ; PA输出, PB输出, PC输出
+    OUT DX, AL
+    
+    ; 初始化端口状态
+    MOV DX, PA_8255
+    MOV AL, 00H            ; 段码初始为0
+    OUT DX, AL
+    
+    MOV DX, PB_8255
+    MOV AL, 0FFH           ; 位选初始为全不选
+    OUT DX, AL
+    
+    MOV DX, PC_8255
+    MOV AL, 00001000b      ; PC3=1(蜂鸣器关闭)，其他为0
+    OUT DX, AL
+    
+    RET
+INIT_8255 ENDP
+
+;==============================================
+; 初始化系统变量 - 结合两段代码
+;==============================================
+INIT_SYSTEM PROC NEAR
+    MOV BALANCE, 100       ; 初始余额1000分
+    MOV CALL_TIME, 0
+    MOV IS_OFFHOOK, 0
+    MOV VOLUME, 0
+    MOV STEPPER_POS, 0
+    MOV BEEP_COUNT, 0
+    MOV LED_STATE, 0
+    MOV MINUTE_COUNT, 0
+    MOV LAST_SECOND, 0
+    MOV STATE_CHAR, 71H     ; 初始显示"F" (Free)
+    
+    ; 初始化显示缓冲区
+    MOV BUFFER, 00H         ; 消隐
+    MOV BUFFER+1, 00H
+    MOV BUFFER+2, 00H
+    MOV BUFFER+3, 00H
+    MOV BUFFER+4, 3FH       ; 显示"0"
+    MOV BUFFER+5, 80H       ; 小数点
+    MOV BUFFER+6, 3FH       ; "0"
+    MOV BUFFER+7, 3FH       ; "0"
+    
+    ; 关闭LED
+    MOV DX, IO_OUTPUT
+    MOV AL, 0FFH            ; 74HC273输出高电平，LED熄灭
+    OUT DX, AL
+    
+    RET
+INIT_SYSTEM ENDP
+
+;==============================================
+; 检测摘机/挂机状态 - 使用第一段代码的逻辑
+;==============================================
+CHECK_HOOK_STATUS PROC NEAR
+    ; 读取开关状态 (74HC244输入)
+    MOV DX, IO_INPUT
+    IN AL, DX
+    AND AL, 00000001b       ; 检测K1开关状态
+    
+    JZ HOOK_OFF             ; 如果K1=0，挂机状态
+    
+    ; K1=1，摘机状态
+    CMP IS_OFFHOOK, 1
+    JE HOOK_EXIT            ; 如果已经是摘机状态，直接退出
+    
+    ; 新通话开始
+    MOV IS_OFFHOOK, 1
+    MOV CALL_TIME, 0
+    MOV MINUTE_COUNT, 0
+    MOV STATE_CHAR, 39H     ; 显示"C" (Call)
+    
+    ; 蜂鸣器提示音
+    MOV BEEP_COUNT, 20      ; 响0.2秒
+    JMP HOOK_EXIT
+
+HOOK_OFF:
+    CMP IS_OFFHOOK, 0
+    JE HOOK_EXIT            ; 如果已经是挂机状态，直接退出
+    
+    ; 通话结束
+    MOV IS_OFFHOOK, 0
+    MOV STATE_CHAR, 71H     ; 显示"F" (Free)
+    ; 蜂鸣器提示音
+    MOV BEEP_COUNT, 10      ; 响0.1秒
+
+HOOK_EXIT:
+    RET
+CHECK_HOOK_STATUS ENDP
+
+;==============================================
+; 处理通话计费 - 改进计费逻辑
+;==============================================
+PROCESS_CALL PROC NEAR
+    ; 检查余额是否足够
+    MOV AX, BALANCE
+    CMP AX, 0
+    JLE CALL_END            ; 余额不足，结束通话
+    
+    ; 增加通话时间
+    INC CALL_TIME
+    
+    ; 计算费用 (每分钟扣费)
+    MOV AX, CALL_TIME
+    MOV BL, 60
+    DIV BL                  ; AL=分钟数，AH=秒数
+    
+    ; 检查是否达到新的整分钟
+    CMP AL, MINUTE_COUNT
+    JBE NO_CHARGE
+    
+    ; 每分钟扣费一次
+    MOV MINUTE_COUNT, AL    ; 更新分钟计数
+    
+    MOV AL, CALL_RATE
+    XOR AH, AH
+    SUB BALANCE, AX
+    JNC BALANCE_OK
+    
+    MOV BALANCE, 0          ; 余额不足，设为0
+    MOV STATE_CHAR, 38H     ; 显示"L" (Low)
+    JMP CALL_END
+
+BALANCE_OK:
+NO_CHARGE:
+    ; 控制步进电机转动 (模拟通话)
+    CALL STEPPER_ROTATE
+    
+    ; 设置LED状态为通话中
+    MOV LED_STATE, 1
+    RET
+
+CALL_END:
+    ; 结束通话
+    MOV IS_OFFHOOK, 0
+    ; 设置LED状态为余额不足
+    MOV LED_STATE, 2
+    RET
+PROCESS_CALL ENDP
+
+;==============================================
+; 挂机状态处理
+;==============================================
+IDLE_PROCESSING PROC NEAR
+    ; 关闭步进电机
+    MOV DX, PC_8255
+    IN AL, DX
+    AND AL, 00001111b      ; PC4-PC7=0，停止步进电机
+    OUT DX, AL
+    
+    ; 设置LED状态为挂机
+    MOV LED_STATE, 0
+    
+    ; 更新状态字符
+    CMP BALANCE, 0
+    JG SET_FREE
+    MOV STATE_CHAR, 38H     ; 余额不足，显示"L"
+    JMP IDLE_EXIT
+    
+SET_FREE:
+    MOV STATE_CHAR, 71H     ; 余额足够，显示"F"
+
+IDLE_EXIT:
+    RET
+IDLE_PROCESSING ENDP
+
+;==============================================
+; 步进电机旋转控制 - 使用第二段代码的逻辑
+;==============================================
+STEPPER_ROTATE PROC NEAR
+    ; 获取当前相序
+    MOV BX, OFFSET STEPPER_PHASE
+    MOV AL, STEPPER_POS
+    AND AL, 03H            ; 取低2位 (0-3)
+    XOR AH, AH
+    MOV SI, AX
+    MOV AL, [BX+SI]        ; 获取相序值
+    
+    ; 移位到PC4-PC7
+    MOV CL, 4
+    SHL AL, CL
+    
+    ; 保持PC低4位状态，设置高4位为步进电机控制
+    MOV DX, PC_8255
+    MOV AH, AL
+    IN AL, DX
+    AND AL, 00001111b      ; 保持低4位
+    OR AL, AH              ; 设置高4位
+    OUT DX, AL
+    
+    ; 更新步进电机位置
+    INC STEPPER_POS
+    AND STEPPER_POS, 03H    ; 限制在0-3范围内
+    
+    RET
+STEPPER_ROTATE ENDP
+
+;==============================================
+; 蜂鸣器控制 (低电平有效) - 使用第一段代码的逻辑
+;==============================================
+BEEP_CONTROL PROC NEAR
+    CMP BEEP_COUNT, 0
+    JE BEEP_OFF
+    
+    ; 控制蜂鸣器鸣叫 (输出低电平)
+    MOV DX, PC_8255
+    IN AL, DX
+    AND AL, 11110111b       ; PC3=0，蜂鸣器响 (低电平有效)
+    OUT DX, AL
+    DEC BEEP_COUNT
+    RET
+
+BEEP_OFF:
+    ; 关闭蜂鸣器 (输出高电平)
+    MOV DX, PC_8255
+    IN AL, DX
+    OR AL, 00001000b        ; PC3=1，蜂鸣器关闭
+    OUT DX, AL
+    RET
+BEEP_CONTROL ENDP
+
+;==============================================
+; LED控制 - 改进闪烁逻辑
+;==============================================
+LED_CONTROL PROC NEAR
+    MOV DX, IO_OUTPUT
+    
+    CMP LED_STATE, 0
+    JE LED_OFF_HOOK        ; 挂机状态
+    
+    CMP LED_STATE, 1
+    JE LED_CALLING         ; 通话状态
+    
+    ; 余额不足状态 - LED快速闪烁
+    MOV AX, CALL_TIME
+    TEST AL, 00000100b      ; 每4个时间单位切换一次
+    JZ LED_OFF
+    JMP LED_ON
+
+LED_CALLING:
+    ; 通话状态 - LED常亮
+    JMP LED_ON
+
+LED_OFF_HOOK:
+    ; 挂机状态 - LED熄灭
+LED_OFF:
+    MOV AL, 0FFH           ; 74HC273输出高电平，LED熄灭
+    OUT DX, AL
+    RET
+
+LED_ON:
+    MOV AL, 0FEH           ; 74HC273输出低电平，第一个LED点亮
+    OUT DX, AL
+    RET
+LED_CONTROL ENDP
+
+;==============================================
+; 更新显示信息 - 完全重新设计显示格式
+;==============================================
+UPDATE_DISPLAY PROC NEAR
+    ; 显示格式: 前4位显示通话时间 (分:秒)，后4位显示余额 (元.分)
+    ; 数码管布局: [分十位][分个位][秒十位][秒个位][状态][元十位][小数点][分个位]
+    
+    ; 1. 处理通话时间 (前4位)
+    MOV AX, CALL_TIME
+    MOV BL, 60
+    DIV BL                  ; AL=分钟, AH=秒数
+    
+    ; 显示分钟 (十位和个位)
+    XOR AH, AH
+    MOV BL, 10
+    DIV BL                  ; AL=十位, AH=个位
+    
+    MOV BL, AL
+    CALL BCD_TO_SEG
+    MOV BUFFER, AL          ; 分钟十位
+    
+    MOV BL, AH
+    CALL BCD_TO_SEG
+    MOV BUFFER+1, AL        ; 分钟个位
+    
+    ; 显示秒数 (十位和个位)
+    MOV AX, CALL_TIME
+    MOV BL, 60
+    DIV BL                  ; AH=秒数
+    MOV AL, AH
+    XOR AH, AH
+    MOV BL, 10
+    DIV BL                  ; AL=十位, AH=个位
+    
+    MOV BL, AL
+    CALL BCD_TO_SEG
+    MOV BUFFER+2, AL        ; 秒数十位
+    
+    MOV BL, AH
+    CALL BCD_TO_SEG
+    MOV BUFFER+3, AL        ; 秒数个位
+    
+    ; 2. 处理余额 (后4位)
+    MOV AX, BALANCE
+    MOV BL, 100
+    DIV BL                  ; AL=元数, AH=分数
+    
+    ; 第5位: 显示状态字符
+    MOV AL, STATE_CHAR
+    MOV BUFFER+4, AL
+    
+    ; 显示元数 (只显示个位)
+    MOV AX, BALANCE
+    MOV BL, 100
+    DIV BL                  ; AL=元数
+    XOR AH, AH
+    MOV BL, 10
+    DIV BL                  ; AH=元个位
+    
+    MOV BL, AH
+    CALL BCD_TO_SEG
+    MOV BUFFER+5, AL        ; 元个位
+    
+    ; 第7位: 小数点
+    MOV BUFFER+6, 80H       ; 小数点段码
+    
+    ; 显示分数 (十位和个位中的个位)
+    MOV AX, BALANCE
+    MOV BL, 100
+    DIV BL                  ; AH=分数
+    MOV AL, AH
+    XOR AH, AH
+    MOV BL, 10
+    DIV BL                  ; AH=分个位
+    
+    MOV BL, AH
+    CALL BCD_TO_SEG
+    MOV BUFFER+7, AL        ; 分个位
+    
+    ; 特殊显示处理
+    CALL CHECK_SPECIAL_DISPLAY
+    
+    RET
+UPDATE_DISPLAY ENDP
+
+;==============================================
+; 检查特殊显示情况
+;==============================================
+CHECK_SPECIAL_DISPLAY PROC NEAR
+    ; 检查余额是否为0
+    CMP BALANCE, 0
+    JG NOT_ZERO
+    
+    ; 余额为0时，显示"LO"
+    MOV BUFFER+5, 38H       ; "L"
+    MOV BUFFER+7, 3FH       ; "0"
+    RET
+    
+NOT_ZERO:
+    ; 检查通话时间是否超过99分钟
+    MOV AX, CALL_TIME
+    CMP AX, 6000            ; 100分钟=6000秒
+    JL TIME_OK
+    
+    ; 超过99分钟，显示"HH"
+    MOV BUFFER, 76H         ; "H"
+    MOV BUFFER+1, 76H       ; "H"
+    
+TIME_OK:
+    RET
+CHECK_SPECIAL_DISPLAY ENDP
+
+;==============================================
+; BCD码转换为段码
+;==============================================
+BCD_TO_SEG PROC NEAR
+    PUSH BX
+    PUSH SI
+    MOV SI, OFFSET SEG_TAB
+    MOV AL, BL
+    AND AL, 0FH
+    XOR AH, AH
+    ADD SI, AX
+    MOV AL, [SI]
+    POP SI
+    POP BX
+    RET
+BCD_TO_SEG ENDP
+
+;==============================================
+; 显示缓冲区内容 - 使用第一段代码的显示逻辑
+;==============================================
+DISPLAY_BUFFER PROC NEAR
+    PUSH CX
+    PUSH SI
+    PUSH AX
+    PUSH DX
+    
+    MOV CX, 8              ; 8位数码管
+    MOV SI, OFFSET BUFFER
+    MOV AH, 11111110b      ; 位选信号初始值 (从第0位开始)
+
+DISPLAY_LOOP:
+    ; 输出段码到PA口
+    MOV DX, PA_8255
+    MOV AL, [SI]
+    OUT DX, AL
+    
+    ; 输出位选到PB口
+    MOV DX, PB_8255
+    MOV AL, AH
+    OUT DX, AL
+    
+    ; 短暂延时
+    CALL DELAY_1MS
+    
+    ; 清除显示，避免鬼影
+    MOV DX, PA_8255
+    MOV AL, 00H
+    OUT DX, AL
+    
+    ; 移位位选信号
+    ROL AH, 1
+    INC SI
+    LOOP DISPLAY_LOOP
+    
+    POP DX
+    POP AX
+    POP SI
+    POP CX
+    RET
+DISPLAY_BUFFER ENDP
+
+;==============================================
+; 读取音量控制 - 改进ADC读取
+;==============================================
+READ_VOLUME PROC NEAR
+    ; 启动ADC转换 (选择通道0)
+    MOV DX, ADC0809
+    MOV AL, 00H
+    OUT DX, AL             ; 启动转换
+    
+    ; 等待转换完成
+    CALL DELAY_100US
+    CALL DELAY_100US
+    
+    ; 读取转换结果
+    IN AL, DX
+    MOV VOLUME, AL
+    
+    ; 根据音量调整步进电机速度
+    CMP VOLUME, 128
+    JL VOLUME_LOW
+    
+    ; 高音量时，每10ms调用一次步进电机
+    CMP IS_OFFHOOK, 1
+    JNE VOLUME_EXIT
+    CALL STEPPER_ROTATE
+    
+VOLUME_LOW:
+    ; 低音量时，每20ms调用一次步进电机
+    MOV AL, LAST_SECOND
+    INC AL
+    CMP AL, 2
+    JL SKIP_ROTATE
+    
+    CMP IS_OFFHOOK, 1
+    JNE SKIP_ROTATE
+    CALL STEPPER_ROTATE
+    MOV AL, 0
+    
+SKIP_ROTATE:
+    MOV LAST_SECOND, AL
+    
+VOLUME_EXIT:
+    RET
+READ_VOLUME ENDP
+
+;==============================================
+; 延时子程序 - 优化延时参数
+;==============================================
+DELAY_10MS PROC NEAR
+    PUSH CX
+    MOV CX, 100
+DELAY_10MS_LOOP:
+    CALL DELAY_100US
+    LOOP DELAY_10MS_LOOP
+    POP CX
+    RET
+DELAY_10MS ENDP
+
+DELAY_1MS PROC NEAR
+    PUSH CX
+    MOV CX, 100
+DELAY_1MS_LOOP:
+    NOP
+    NOP
+    NOP
+    NOP
+    LOOP DELAY_1MS_LOOP
+    POP CX
+    RET
+DELAY_1MS ENDP
+
+DELAY_100US PROC NEAR
+    PUSH CX
+    MOV CX, 20
+DELAY_100US_LOOP:
+    LOOP DELAY_100US_LOOP
+    POP CX
+    RET
+DELAY_100US ENDP
+
+;==============================================
+; 程序结束
+;==============================================
+END START

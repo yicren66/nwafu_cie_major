@@ -1,0 +1,378 @@
+.MODEL  TINY
+
+EXTRN   InitKeyDisplay:NEAR, Display8:NEAR, GetKeyA:NEAR
+
+; ====== 8259 端口（电子钟实验）=====
+IO8259_0 EQU 0250H
+IO8259_1 EQU 0251H
+
+; ====== 8253 端口（电子钟实验）=====
+CON_8253 EQU 0263H
+T0_8253  EQU 0260H
+T1_8253  EQU 0261H            ; 蜂鸣器用（不影响T0定时）
+
+.STACK  200
+
+.DATA
+G_BUFFER     DB 8 DUP(10H)    ; 10H=不显示
+G_SECRET     DB 0             ; 0~0F
+G_HINT       DB 10H           ; 最左：10H空/0小了/1大了
+G_REMAIN     DB 30            ; 30秒
+G_HALFSEC    DB 0             ; 0.5秒计数
+G_NEEDDISP   DB 1             ; 需要刷新显示缓冲
+G_WIN        DB 0             ; 猜中标志
+G_LASTKEY    DB 0FFH          ; 上次处理键值（0FFH=无键）
+
+.CODE
+ORG 100H
+
+START:
+    MOV AX,@DATA
+    MOV DS,AX
+    MOV ES,AX
+
+    CALL InitKeyDisplay
+
+    ; ====== 初始化 8253/8259/写向量，开中断 ======
+    CALL Init8253
+    CALL Init8259
+    CALL WriIntver
+    STI
+
+    ; 用 8253 计数器0当前值做随机（变化快）
+    CALL GenRandSecret_8253
+
+    MOV BYTE PTR G_REMAIN,30
+    MOV BYTE PTR G_HINT,10H
+    MOV BYTE PTR G_HALFSEC,0
+    MOV BYTE PTR G_NEEDDISP,1
+    MOV BYTE PTR G_WIN,0
+    MOV BYTE PTR G_LASTKEY,0FFH
+
+MAIN_LOOP:
+    ; 动态扫描显示（必须一直刷）
+    LEA SI,G_BUFFER
+    CALL Display8
+
+    ; 中断置位后更新显示缓冲
+    CMP BYTE PTR G_NEEDDISP,0
+    JE  DO_KEY
+    CALL UpdateBuffer
+    MOV BYTE PTR G_NEEDDISP,0
+
+DO_KEY:
+    ; 扫按键：CY=0无键；CY=1有键且AL=键值
+    CALL GetKeyA
+    JNB KEY_RELEASED
+
+    ; 规范化成 0~0F（支持直接0~F或ASCII）
+    CALL NormalizeKeyToNibble
+    JC  MAIN_LOOP
+
+    ; 边沿触发：按住不重复
+    CMP AL,BYTE PTR G_LASTKEY
+    JE  MAIN_LOOP
+    MOV BYTE PTR G_LASTKEY,AL
+
+    ; ========= 新增：按 0 重置 =========
+    CMP AL,0
+    JE  DO_RESET
+
+    ; 若已猜中（或你也可以加“超时后”状态），非0键一律忽略
+    CMP BYTE PTR G_WIN,1
+    JE  MAIN_LOOP
+
+    ; 其它键：作为猜测值
+    MOV BL,AL
+    MOV AL,BYTE PTR G_SECRET
+    CMP BL,AL
+    JE  WIN
+    JB  GUESS_SMALL
+
+GUESS_BIG:
+    MOV BYTE PTR G_HINT,1
+    MOV BYTE PTR G_NEEDDISP,1
+    JMP MAIN_LOOP
+
+GUESS_SMALL:
+    MOV BYTE PTR G_HINT,0
+    MOV BYTE PTR G_NEEDDISP,1
+    JMP MAIN_LOOP
+
+DO_RESET:
+    ; 重新开始一局：随机数、倒计时、提示、状态全部重置
+    MOV BYTE PTR G_WIN,0
+    MOV BYTE PTR G_REMAIN,30
+    MOV BYTE PTR G_HINT,10H
+    MOV BYTE PTR G_HALFSEC,0
+    CALL GenRandSecret_8253
+    MOV BYTE PTR G_NEEDDISP,1
+    JMP MAIN_LOOP
+
+KEY_RELEASED:
+    MOV BYTE PTR G_LASTKEY,0FFH
+    JMP MAIN_LOOP
+
+WIN:
+    MOV BYTE PTR G_WIN,1
+    MOV BYTE PTR G_NEEDDISP,1
+    CALL BeepOnce
+    JMP MAIN_LOOP
+
+; =========================================================
+; Timer0Int：0.5秒中断入口（电子钟实验）
+; 保存DS并强制DS=CS，避免库函数改DS导致ISR访问错数据
+; =========================================================
+Timer0Int:
+    PUSH AX
+    PUSH DX
+    PUSH DS
+
+    MOV AX,CS
+    MOV DS,AX
+
+    ; 猜中后停止倒计时
+    CMP BYTE PTR G_WIN,1
+    JE  T0_EOI
+
+    INC BYTE PTR G_HALFSEC
+    CMP BYTE PTR G_HALFSEC,2
+    JNZ T0_EOI
+
+    MOV BYTE PTR G_HALFSEC,0
+
+    CMP BYTE PTR G_REMAIN,0
+    JE  T0_TIMEUP
+
+    DEC BYTE PTR G_REMAIN
+    MOV BYTE PTR G_NEEDDISP,1
+    JMP T0_EOI
+
+T0_TIMEUP:
+    MOV BYTE PTR G_HINT,10H
+    MOV BYTE PTR G_NEEDDISP,1
+
+T0_EOI:
+    ; EOI：OUT 0250H,20H（电子钟实验标准）
+    MOV DX,IO8259_0
+    MOV AL,20H
+    OUT DX,AL
+
+    POP DS
+    POP DX
+    POP AX
+    IRET
+
+; =========================================================
+; Init8253：电子钟实验原样（T0 0.5s）
+; =========================================================
+Init8253 PROC NEAR
+    MOV DX,CON_8253
+    MOV AL,34H
+    OUT DX,AL
+
+    MOV DX,T0_8253
+    MOV AL,12H
+    OUT DX,AL
+    MOV AL,7AH
+    OUT DX,AL
+    RET
+Init8253 ENDP
+
+; =========================================================
+; Init8259：电子钟实验原样（开IR0）
+; =========================================================
+Init8259 PROC NEAR
+    MOV DX,IO8259_0
+    MOV AL,13H
+    OUT DX,AL
+
+    MOV DX,IO8259_1
+    MOV AL,08H
+    OUT DX,AL
+
+    MOV AL,09H
+    OUT DX,AL
+
+    MOV AL,0FEH
+    OUT DX,AL
+    RET
+Init8259 ENDP
+
+; =========================================================
+; WriIntver：写 INT 08H 向量到 0000:0020
+; =========================================================
+WriIntver PROC NEAR
+    PUSH ES
+    MOV AX,0
+    MOV ES,AX
+    MOV DI,20H
+
+    LEA AX,Timer0Int
+    STOSW
+    MOV AX,CS
+    STOSW
+
+    POP ES
+    RET
+WriIntver ENDP
+
+; =========================================================
+; UpdateBuffer：右两位=倒计时(十位/个位)，最左=提示位
+; =========================================================
+UpdateBuffer PROC NEAR
+    PUSH AX
+    PUSH BX
+    PUSH CX
+    PUSH DI
+
+    LEA DI,G_BUFFER
+    MOV CX,8
+UBCLR:
+    MOV BYTE PTR [DI],10H
+    INC DI
+    LOOP UBCLR
+
+    MOV AL,BYTE PTR G_REMAIN
+    XOR AH,AH
+    MOV BL,10D
+    DIV BL
+
+    MOV BYTE PTR G_BUFFER[0],AH
+    MOV BYTE PTR G_BUFFER[1],AL
+
+    MOV AL,BYTE PTR G_HINT
+    MOV BYTE PTR G_BUFFER[7],AL
+
+    POP DI
+    POP CX
+    POP BX
+    POP AX
+    RET
+UpdateBuffer ENDP
+
+; =========================================================
+; 把按键 AL 规范化为 0~0F
+; 支持：直接0~0F 或 ASCII '0'..'9','A'..'F','a'..'f'
+; 成功 CF=0，失败 CF=1
+; =========================================================
+NormalizeKeyToNibble PROC NEAR
+    CMP AL,10H
+    JB  NK_OK
+
+    CMP AL,'0'
+    JB  NK_FAIL
+    CMP AL,'9'
+    JBE NK_DEC
+
+    CMP AL,'A'
+    JB  NK_LOWER
+    CMP AL,'F'
+    JBE NK_HEXUP
+
+NK_LOWER:
+    CMP AL,'a'
+    JB  NK_FAIL
+    CMP AL,'f'
+    JBE NK_HEXLO
+    JMP NK_FAIL
+
+NK_DEC:
+    SUB AL,'0'
+    CLC
+    RET
+
+NK_HEXUP:
+    SUB AL,'A'
+    ADD AL,10
+    CLC
+    RET
+
+NK_HEXLO:
+    SUB AL,'a'
+    ADD AL,10
+    CLC
+    RET
+
+NK_OK:
+    CLC
+    RET
+
+NK_FAIL:
+    STC
+    RET
+NormalizeKeyToNibble ENDP
+
+; =========================================================
+; 用 8253 计数器0当前值做随机种子（每次变化快）
+; =========================================================
+GenRandSecret_8253 PROC NEAR
+    PUSH AX
+    PUSH DX
+
+    ; Latch Counter0: control word = 00H
+    MOV DX,CON_8253
+    XOR AL,AL
+    OUT DX,AL
+
+    MOV DX,T0_8253
+    IN  AL,DX                 ; LSB
+    MOV AH,AL
+    IN  AL,DX                 ; MSB
+    XOR AL,AH
+    AND AL,0FH
+    MOV BYTE PTR G_SECRET,AL
+
+    POP DX
+    POP AX
+    RET
+GenRandSecret_8253 ENDP
+
+; =========================================================
+; 蜂鸣器响一下：计数器1输出方波
+; =========================================================
+BeepOnce PROC NEAR
+    PUSH AX
+    PUSH DX
+
+    MOV DX,CON_8253
+    MOV AL,76H
+    OUT DX,AL
+
+    MOV DX,T1_8253
+    MOV AL,0D0H
+    OUT DX,AL
+    MOV AL,07H
+    OUT DX,AL
+
+    CALL Delay200ms
+
+    MOV DX,CON_8253
+    MOV AL,70H
+    OUT DX,AL
+    MOV DX,T1_8253
+    XOR AL,AL
+    OUT DX,AL
+    OUT DX,AL
+
+    POP DX
+    POP AX
+    RET
+BeepOnce ENDP
+
+Delay200ms PROC NEAR
+    PUSH CX
+    PUSH DX
+    MOV DX,200D
+D200O:
+    MOV CX,800D
+D200I:
+    LOOP D200I
+    DEC DX
+    JNZ D200O
+    POP DX
+    POP CX
+    RET
+Delay200ms ENDP
+
+END START
