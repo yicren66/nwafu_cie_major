@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>九九乘法表</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center; 
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .multiplication-table {
+            border-collapse: collapse; 
+            background-color: white;
+        }
+
+        .multiplication-table td{
+            width: 100px;
+            height: 60px;
+            border: 5px solid black;
+            text-align: center;
+            vertical-align: center;
+        }
+    </style>
+</head>
+<body>
+    <table class="multiplication-table"></table>
+</body>
+<script>
+const table = document.querySelector('.multiplication-table');
+let html = '';
+for (let i = 1; i <= 9; i++) {
+    html += '<tr>';
+    for (let j = 1; j <= i; j++) {
+        html += `<td>${j}×${i}=${j*i}</td>`;
+    }
+    html += '</tr>';
+}
+table.innerHTML = html;
+</script>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <input type="text" id="inputField"/>
+    <button onclick="test()">统计次数最多的字符和该字符出现的次数</button>
+</body>
+
+<script>
+    function test(){
+        var input = document.getElementById("inputField").value;
+        var charcount = {};
+
+        for(var i=0; i<input.length; i++){
+            var char = input.charAt(i);
+            if(charcount[char]){
+                charcount[char]++;
+            } else {
+                charcount[char] = 1;
+            }
+        }
+
+        var maxChar = '';
+        var maxCount = 0;
+        for(var char in charcount){
+            if(charcount[char] > maxCount){
+                maxCount = charcount[char];
+                maxChar = char;
+            }
+        }
+        alert("出现次数最多的字符是: '" + maxChar + "'，出现了 " + maxCount + " 次");
+    }
+</script>
+</html>
