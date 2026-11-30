@@ -1,0 +1,1816 @@
+.MODEL	TINY	
+EXTRN	InitKeyDisplay:NEAR, Display8:NEAR, GetKeyA:NEAR, GetKeyB:NEAR
+IO8259_0	EQU	0250H	;8259奇偶端口
+IO8259_1	EQU	0251H	
+Con_8253	EQU	0263H	;控制端口地址
+T0_8253	EQU	0260H       ;计数器1
+PC_8255		EQU	0273H      ;8255端口地址
+WR_COM_AD_L	EQU	0244H	;写左半屏指令地址
+WR_COM_AD_R	EQU	0240H	;写右半屏指令地址
+WR_DATA_AD_L	EQU	0246H	;写左半屏数据地址
+WR_DATA_AD_R	EQU	0242H	;写右半屏数据地址
+RD_BUSY_AD	EQU	0241H	;查忙地址
+RD_DATA_AD	EQU	0243H	;读数据地址 
+X	EQU	0B8H		;起始显示行基址
+Y	EQU	040H		;起始显示列基址
+FirstLine	EQU	0C0H		;起始显示行
+	
+	.STACK	200	
+	.DATA
+
+Line4_1:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+
+Line4_2:DB 00H,0F0H,90H,88H,88H,88H,88H,0FEH,88H,88H,88H,88H,90H,0F0H,00H,00H;
+        DB 00H,0FH,08H,08H,08H,08H,08H,0FFH,88H,88H,88H,88H,88H,8FH,60H,00H;
+       
+Line4_3: DB 00H,00H,04H,04H,04H,04H,04H,44H,0A4H,14H,14H,0CH,04H,00H,00H,00H;
+        DB 00H,01H,01H,41H,41H,81H,81H,81H,81H,47H,39H,01H,01H,01H,01H,00H;
+
+Line4_4:DB 00H,0F0H,00H,2CH,20H,20H,24H,0F4H,24H,24H,24H,24H,24H,08H,0F8H,00H;
+        DB 00H,0FFH,00H,00H,1FH,01H,01H,7FH,01H,01H,21H,9FH,80H,00H,0FFH,00H;
+
+Line4_5:DB 00H,0B0H,8CH,88H,88H,88H,00H,0F0H,10H,10H,0FCH,10H,10H,10H,0F0H,00H;
+        DB 00H,04H,04H,0FFH,84H,44H,00H,0FH,08H,08H,0FFH,08H,08H,08H,0FH,00H;	
+
+Line4_6:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+
+Line4_7:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+
+Line5_1:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+Line5_2:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+
+Line5_3:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+Line5_4:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+
+Line5_5:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+Line5_6:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+
+Line5_7:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+Line5_8:DB 00H,00H,00H,00H,80H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;
+        DB 00H,00H,00H,00H,61H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H;"：",
+;--  文字:  欢  --
+Line8_1 DB   14H,24H,44H,84H,64H,1CH,20H,18H,0FH,0E8H,08H,08H,28H,18H,08H,00H
+	DB   20H,10H,4CH,43H,43H,2CH,20H,10H,0CH,03H,06H,18H,30H,60H,20H,00H
+;--  文字:  迎  --
+Line8_2 DB   40H,41H,0CEH,04H,00H,0FCH,04H,02H,02H,0FCH,04H,04H,04H,0FCH,00H,00H
+DB   40H,20H,1FH,20H,40H,47H,42H,41H,40H,5FH,40H,42H,44H,43H,40H,00H
+;--  文字:  使  --
+Line8_3 DB   40H,20H,0F0H,1CH,07H,0F2H,94H,94H,94H,0FFH,94H,94H,94H,0F4H,04H,00H
+DB   00H,00H,7FH,00H,40H,41H,22H,14H,0CH,13H,10H,30H,20H,61H,20H,00H
+;--  文字:  用  --
+Line8_4 DB   00H,00H,00H,0FEH,22H,22H,22H,22H,0FEH,22H,22H,22H,22H,0FEH,00H,00H
+	DB   80H,40H,30H,0FH,02H,02H,02H,02H,0FFH,02H,02H,42H,82H,7FH,00H,00H
+
+
+;显示屏0-9数字编码
+ZERO	DB	0F8H,00CH,006H,002H,0E2H,0E2H,006H,00CH,0F8H,000H
+	DB	007H,00CH,018H,010H,013H,013H,018H,00CH,007H,000H
+
+ONE	DB	000H,000H,000H,0FCH,004H,004H,0FCH,000H,000H,000H
+	DB	000H,000H,000H,01FH,010H,010H,01FH,000H,000H,000H
+
+TWO	DB	078H,08CH,006H,082H,0E2H,062H,006H,08CH,078H,000H
+	DB	010H,018H,01FH,013H,010H,010H,010H,011H,01FH,000H
+
+THREE	DB	000H,0BCH,0E4H,084H,004H,004H,074H,08CH,000H,000H
+	DB	000H,01FH,012H,012H,013H,010H,008H,007H,000H,000H
+
+FOUR	DB	000H,080H,060H,01CH,004H,0E4H,004H,004H,0FCH,000H
+	DB	002H,003H,002H,002H,002H,01FH,010H,010H,01FH,000H
+
+FIVE	DB	000H,0E0H,09CH,084H,004H,024H,064H,0BCH,000H,000H
+	DB	000H,01FH,012H,012H,013H,010H,008H,007H,000H,000H
+
+SIX	DB	080H,070H,00EH,002H,084H,07CH,020H,040H,080H,000H
+	DB	007H,008H,018H,010H,013H,013H,018H,00CH,007H,000H
+
+SEVEN	DB	000H,03CH,024H,0A4H,064H,004H,004H,0C4H,03CH,000H
+	DB	000H,000H,01CH,013H,010H,010H,00EH,001H,000H,000H
+
+EIGHT	DB	080H,078H,004H,002H,032H,032H,044H,078H,080H,000H
+	DB	007H,00CH,018H,013H,013H,013H,018H,00CH,007H,000H
+
+NINE	DB	0F8H,00CH,006H,002H,062H,0E2H,006H,00CH,0F8H,000H
+	DB	000H,001H,002H,00EH,013H,010H,018H,007H,000H,000H
+
+MAOHAO	DB	000H,000H,000H,0E0H,010H,010H,0E0H,000H,000H,000H
+	DB	000H,000H,000H,00EH,011H,011H,00EH,000H,000H,000H
+
+NO           DB           000H,000H,000H,000H,000H,000H,000H,000H,000H,000H
+                DB           000H,000H,000H,000H,000H,000H,000H,000H,000H,000H
+                
+;电
+Line3_1 DB 00H,0F0H,90H,88H,88H,88H,88H,0FEH,88H,88H,88H,88H,90H,0F0H,00H,00H;
+        DB 00H,0FH,08H,08H,08H,08H,08H,0FFH,88H,88H,88H,88H,88H,8FH,60H,00H;
+;子
+Line3_2 DB 00H,00H,04H,04H,04H,04H,04H,44H,0A4H,14H,14H,0CH,04H,00H,00H,00H;
+        DB 00H,01H,01H,41H,41H,81H,81H,81H,81H,47H,39H,01H,01H,01H,01H,00H;
+;闹
+Line3_3 DB 00H,0F0H,00H,2CH,20H,20H,24H,0F4H,24H,24H,24H,24H,24H,08H,0F8H,00H;
+        DB 00H,0FFH,00H,00H,1FH,01H,01H,7FH,01H,01H,21H,9FH,80H,00H,0FFH,00H;
+;钟
+Line3_4 DB 00H,0B0H,8CH,88H,88H,88H,00H,0F0H,10H,10H,0FCH,10H,10H,10H,0F0H,00H;
+        DB 00H,04H,04H,0FFH,84H,44H,00H,0FH,08H,08H,0FFH,08H,08H,08H,0FH,00H;
+;电
+Line3_5 DB 00H,0F0H,90H,88H,88H,88H,88H,0FEH,88H,88H,88H,88H,90H,0F0H,00H,00H;
+        DB 00H,0FH,08H,08H,08H,08H,08H,0FFH,88H,88H,88H,88H,88H,8FH,60H,00H;
+;子
+Line3_6 DB 00H,00H,04H,04H,04H,04H,04H,44H,0A4H,14H,14H,0CH,04H,00H,00H,00H;
+        DB 00H,01H,01H,41H,41H,81H,81H,81H,81H,47H,39H,01H,01H,01H,01H,00H;
+;闹
+Line3_7 DB 00H,0F0H,00H,2CH,20H,20H,24H,0F4H,24H,24H,24H,24H,24H,08H,0F8H,00H;
+        DB 00H,0FFH,00H,00H,1FH,01H,01H,7FH,01H,01H,21H,9FH,80H,00H,0FFH,00H;
+;钟
+Line3_8 DB 00H,0B0H,8CH,88H,88H,88H,00H,0F0H,10H,10H,0FCH,10H,10H,10H,0F0H,00H;
+        DB 00H,04H,04H,0FFH,84H,44H,00H,0FH,08H,08H,0FFH,08H,08H,08H,0FH,00H;	
+;-- 文字: 二 --
+Line1_1 DB 00H,00H,00H,00H,0FFH,00H,00H,00H,00H,00H,00H,00H,00H,0FFH,00H,00H
+DB 00H,00H,00H,00H,0FFH,00H,00H,00H,00H,00H,00H,00H,00H,0FFH,00H,00H
+;-- 文字: 零 --
+Line1_2 DB 00H,07EH,042H,042H,042H,042H,042H,07EH,00H,018H,024H,042H,042H,024H,018H,00H
+DB 00H,01FH,010H,010H,010H,010H,010H,01FH,00H,003H,004H,008H,008H,004H,003H,00H
+;-- 文字: 二 --
+Line1_3 DB 00H,00H,00H,00H,0FFH,00H,00H,00H,00H,00H,00H,00H,00H,0FFH,00H,00H
+DB 00H,00H,00H,00H,0FFH,00H,00H,00H,00H,00H,00H,00H,00H,0FFH,00H,00H
+;-- 文字: 四 --
+Line1_4 DB 00H,07EH,042H,042H,042H,042H,07EH,042H,042H,042H,042H,042H,042H,042H,07EH,00H
+DB 00H,01FH,010H,010H,010H,010H,01FH,010H,010H,010H,010H,010H,010H,010H,01FH,00H
+;-- 文字: 一 --
+Line1_5 DB 00H,00H,00H,00H,07FH,00H,00H,00H,00H,00H,00H,00H,00H,07FH,00H,00H
+DB 00H,00H,00H,00H,03FH,00H,00H,00H,00H,00H,00H,00H,00H,03FH,00H,00H
+halfsec	     DB	0	;0.5秒计数
+Sec                DB	0	;秒
+Min	     DB	0	;分
+hour	     DB	0	;时
+secx	     DB	0	;闹钟秒
+minx	     DB	0	;闹钟分
+hourx	     DB	0	;闹钟时
+secx1             DB      0               ;闹钟1秒
+minx1            DB      0               ;闹钟1分
+hourx1           DB      0               ;闹钟1时
+secx2             DB      0               ;闹钟2秒
+minx2            DB      0               ;闹钟2分
+hourx2           DB      0               ;闹钟2时
+secx3             DB      0                ;闹钟3秒
+minx3            DB      0                ;闹钟3分
+hourx3           DB      0               ;闹钟3时
+buffer	      DB	8 DUP(0)	 ;显示缓冲区，8个字节
+buffer1	      DB	8 DUP(0)    ;显示缓冲区，8个字节
+bNeedDisplay DB	0	 ;需要刷新显示
+number	      DB	0	 ;设置哪一位时间
+bFlash	      DB	0	 ;设置时是否需要刷新
+bCount           DB      0               ;是否处于秒表计时状态
+bType             DB      0               ;计时为正计时或倒计数，为0则为正计时
+secc                DB      0               ;倒计秒
+minc               DB      0               ;倒计分
+hourc              DB      0               ;倒计时
+seck                DB      0               ;计时时保存秒
+mink               DB      0               ;计时时保存分
+hourk              DB      0               ;计时时保存时
+sect                 DB      0               ;暂停保存秒
+mint                DB      0               ;暂停保存分
+hourt               DB     0                ;暂停保存时
+bnowtime        DB     0                ;判断目前有几个定时，为0表示未定时
+time                 DB     0                ;计时辅助变量,1s时置1
+over                 DB     0                ;倒计时是否结束，为1表示结束
+cnt                   DB     0                ;响铃次数
+ief                    DB     0                ;判断按了E键还是F键，为0表示按了F键
+idf                    DB     0                ;判断按了D键还是F键，为0表示按了D键
+ibe                   DB     0                ;判断按了B键还是E键，为0表示按了B键
+	.CODE		
+START:	MOV	AX,@DATA	
+	MOV	DS,AX	
+	MOV	ES,AX	
+	NOP
+
+        CALL	 LCD_INIT	;液晶初始化
+        CALL DisLine2
+        MOV	CX,0FFFFH	
+	LOOP    $
+	LOOP    $
+	LOOP    $
+	LOOP    $
+	LOOP    $
+	LOOP    $
+	LOOP    $
+	LOOP    $
+        CALL	 LCD_INIT	;液晶初始化
+		
+	CALL	InitKeyDisplay	;对键盘、数码管扫描控制器8255初始化
+	mov	sec,0		;时分秒赋初值00:00:00
+	mov	min,0	
+	mov	hour,0	
+	MOV	bNeedDisplay,1	;液晶屏显示初始值
+	CALL	Init8253	
+	CALL	Init8259
+	CALL	Init8255	                	
+	CALL	WriIntver	               ;秒表初始化，正计时
+	CALL    DisLine3
+	STI		               ;中断标志置1指令 使 IF = 1
+MAIN:	CALL	GetKeyA	                ;按键扫描，AL为键值
+	JNB	FU20	               ;判0跳转
+	CMP	AL,0FH	                ;设置时间
+	JNZ           T1
+	CALL	SetTime	
+                JMP          Main1
+T1:            CMP         AL,0DH                   ;设置定时
+                JNZ           T2
+                 INC          bnowtime
+                 CMP         bnowtime,4
+                 JNB          TBN_3
+                 ;INC          bnowtime
+                 CMP         bnowtime,1
+                 JNZ          TBN_1
+                 CALL        TimingD1
+                 JMP         Main1 
+TBN_3:       DEC         bnowtime
+FU20:        JMP          Main1
+TBN_1:       CMP        bnowtime,2        
+                 JNZ          TBN_2
+                 CALL        TimingD2
+                 JMP          Main1
+TBN_2:      CMP          bnowtime,3
+                 JNZ           Main1
+                 CALL         TimingD3
+                 JMP           Main1
+T2:             CMP          AL,0CH
+                  JNZ          T3
+                 MOV         bCount,1
+                 MOV         bType,0
+                 CALL         Select
+                 CALL         ZC
+                 CALL         Select
+                 JMP          Main1
+T3:             MOV        bCount,0
+                 CMP         AL,0BH
+                 JNZ          Main1
+                 MOV        bCount,1
+                 MOV        bType,1
+                 CALL        Select
+                 CALL        DC
+                 CALL        Select
+                 JMP         Main1
+Main1:	 CMP        bNeedDisplay,0	;液晶屏显示
+	 JZ	Main2	
+	 CALL	Display_LED	;显示时分秒
+
+                 CALL  	DisLine1	                ;液晶板上显示时分秒
+
+	 
+Main2:	 JMP	MAIN	                ;循环进行实验内容介绍与测速功能测试
+SetTime	 PROC	NEAR	                ;时间设置
+	 LEA	SI,buffer1	
+	 CALL	TimeToBuffer	
+	 MOV	Number,0	
+Key:	 CMP	bFlash,0	
+	 JZ	Key2	
+	 LEA	SI,buffer1	
+	 LEA	DI,buffer	
+	 MOV	CX,8	
+	 REP	MOVSB	
+	 CMP	halfsec,0	
+	 JNZ	FLASH	
+	 MOV	BL,number	
+	 NOT	BL	
+	 AND	BX,07H	
+	 LEA	SI,buffer	
+	 MOV	BYTE PTR [SI+BX],10H ;当前设置位置产生闪烁效果
+FLASH:	 LEA	SI,buffer	
+	 CALL	Display8
+
+                 CALL  	DisLine1	                  ;液晶板上显示时分秒
+	
+	 MOV	bFlash,0	
+Key2:	 CALL	GetKeyA	
+	 JNB	Key	
+	 CMP	AL,0EH	                  ;放弃设置
+	 JNZ	Key1	
+	 JMP	Exit	
+Key1:	 CMP	AL,0FH	
+	 JNZ         SetTime1
+	 JMP        SetTime8	
+SetTime1:	 CMP	AL,10	
+	 JNB	Key		;无效按键
+	 CMP	number,0	
+	 JNZ	SetTime2	
+	 CMP	AL,3		;调整时的十位数
+	 JNB	Key	
+	 MOV	buffer1 + 7,AL	
+	 JMP	SetTime7	
+SetTime2:	 CMP	number,1	
+	 JNZ	SetTime3	
+	 CMP	buffer1 + 7,1	;调整时的个位数
+	 JNZ         ST2
+	 JMP        SetTime2_1
+ST2:	 CMP        buffer1 + 7,0
+	 JNZ         ST1
+	 JMP        SetTime2_1	
+ST1:	 CMP	AL,4	
+	 JNB	Key	
+SetTime2_1:	MOV	buffer1 + 6,AL	
+	 INC	number	
+	 JMP	SetTime7	
+SetTime3:	CMP	number,3	
+	 JNZ	SetTime4
+                 CMP        AL,6	
+	 JNB	FU2	
+	 MOV	buffer1 + 4,AL	
+	 JMP	SetTime7		
+SetTime4:	 CMP	number,4	
+	 JNZ	SetTime5	
+	 MOV	buffer1 + 3,AL	;调整分的个位数
+	 INC	number	
+	 JMP	SetTime7	
+SetTime5:	 CMP	number,6	
+	 JNZ	SetTime6	
+	 CMP	AL,6		;调整秒的十位数
+	 JB	SetTime5_1	
+FU2:	 JMP	Key	
+SetTime5_1:MOV	buffer1 + 1,AL	
+	 JMP	SetTime7	
+SetTime6:	 MOV	buffer1,AL 	;调整秒的个位数
+SetTime7:	 INC	number	
+	 CMP	number,8	
+	 JNB	SetTime9	
+	 MOV	bFlash,1	                ;需要刷新
+	 JMP	Key
+SetTime9:  LEA         SI,buffer1	
+	 CALL       Display8
+	        
+	  LEA	SI,buffer1	
+	  LEA	DI,buffer	
+	  MOV	CX,8	
+	  REP	MOVSB
+	  CALL  	DisLine1	               ;液晶板上显示时分秒
+	        
+                  CALL      ConfirmF
+                  CMP      ief,0
+                  JNZ        Exit
+                  JMP        SetTime8		
+SetTime8:	  MOV	AL,buffer1 + 1	;确认
+	  MOV	BL,10	
+	  MUL	BL	
+	  ADD	AL,buffer1	
+	  MOV	sec,AL	                ;秒
+	  MOV	AL,buffer1 + 4	
+	  MUL	BL	
+	  ADD	AL,buffer1 + 3	
+	  MOV	min,AL	                ;分
+	  MOV	AL,buffer1 + 7	
+	  MUL	BL
+	  ADD	AL,buffer1 + 6	
+	  MOV	hour,AL	                ;时
+	  JMP	Exit	
+Exit:	  RET		
+SetTime		ENDP
+
+;确定是否按了EF键
+ConfirmF    PROC    NEAR
+CF_1:          CALL     GetKeyA
+                  JNB       CF_1
+                  CMP      AL,0FH
+                  JNZ       CF_3
+                  MOV     ief,0
+                  JMP      CF_2
+CF_3:          CMP     AL,0EH
+                  JNZ       CF_1
+                  MOV     ief,1
+                  JMP      CF_2
+CF_2:          RET
+ConfirmF                 ENDP
+		
+Timing	  PROC     NEAR	
+	  LEA	SI,buffer1	
+	  CALL	TimeToBuffer	
+	  MOV	Number,0	
+TKey:	  CMP	bFlash,0	
+	  JZ	TKey2	
+	  LEA	SI,buffer1	
+	  LEA	DI,buffer	
+	  MOV	CX,8	
+	  REP	MOVSB	
+	  CMP	halfsec,0	
+	  JNZ	TFLASH	
+	  MOV	BL,number	
+	  NOT	BL	
+	  AND	BX,07H	
+	  LEA	SI,buffer	
+	  MOV	BYTE PTR [SI+BX],10H	;当前设置位置产生闪烁效果
+TFLASH:	  LEA	SI,buffer	
+	  CALL	Display8
+
+                  CALL  	DisLine1	                                ;液晶板上显示时分秒
+	
+	  MOV	bFlash,0	
+TKey2:	  CALL	GetKeyA	
+	  JNB	TKey	
+	  CMP	AL,0EH	                                ;放弃设置
+	  JNZ	TKey1
+	  MOV      idf,1
+	  ;DEC       bnowtime	
+	  JMP	TExit	
+TKey1:	  CMP	AL,0DH	
+	  JNZ        Timing1
+	  MOV     idf,0
+	  JMP       Timing8	
+Timing1:	  CMP	AL,10	
+	  JNB	TKey		                 ;无效按键
+	  CMP	number,0	
+	  JNZ	Timing2	
+	  CMP	AL,3		                 ;调整时的十位数
+	  JNB	TKey	
+	  MOV	buffer1 + 7,AL	
+	  JMP	Timing7	
+Timing2:	  CMP	number,1	
+	  JNZ	Timing3	
+	  CMP	buffer1 + 7,1	                  ;调整时的个位数
+	  JNZ	Ti1
+	  JMP       Timing2_1
+Ti1:	  CMP      buffer1 + 7,0
+	  JNZ        Ti2
+	  JMP       Timing2_1	
+Ti2:	  CMP	AL,4	
+	  JNB	Ti3
+Ti3:             CMP      AL,4
+                  JNB        FU3	
+Timing2_1:  MOV	buffer1 + 6,AL	
+	  INC	number	
+	  JMP	Timing7	
+Timing3:	  CMP	number,3	
+	  JNZ	Timing4	
+	  CMP	AL,6		                  ;调整分的十位数
+	  JNB	FU3	
+	  MOV	buffer1 + 4,AL	
+	  JMP	Timing7		
+Timing4:	  CMP	number,4	
+	  JNZ	Timing5	
+	  MOV	buffer1 + 3,AL	                  ;调整分的个位数
+	  INC	number	
+	  JMP	Timing7	
+Timing5:	  CMP	number,6	
+	  JNZ	Timing6	
+	  CMP	AL,6		                  ;调整秒的十位数
+	  JB	Timing5_1	
+FU3:	  JMP	TKey	
+Timing5_1:  MOV	buffer1 + 1,AL	
+	  JMP	Timing7	
+Timing6:	  MOV	buffer1,AL         	                  ;调整秒的个位数
+Timing7:	  INC	number	
+	  CMP	number,8	
+	  JNB	Timing9	
+	  MOV	bFlash,1	                                  ;需要刷新
+	  JMP	TKey
+Timing9:     LEA        SI,buffer1
+                  CALL      Display8
+            
+                  LEA	SI,buffer1	
+	  LEA	DI,buffer	
+	  MOV	CX,8	
+	  REP	MOVSB
+                  CALL  	DisLine1	                                  ;液晶板上显示时分秒
+            
+                  CALL      ConfirmD
+                  CMP       idf,1
+                  JNZ        Timing8
+                  MOV      idf,1
+                  ;DEC       bnowtime
+                  JMP        TExit		
+Timing8:	  MOV	AL,buffer1 + 1	                   ;确认
+	  MOV	BL,10	
+	  MUL	BL	
+	  ADD	AL,buffer1	
+	  MOV	secx,AL		                    ;秒
+	  MOV	AL,buffer1 + 4	
+	  MUL	BL	
+	  ADD	AL,buffer1 + 3	
+	  MOV	minx,AL	;分
+	  MOV	AL,buffer1 + 7	
+	  MUL	BL
+	  ADD	AL,buffer1 + 6	
+	  MOV	hourx,AL	;时
+	  JMP	TExit	
+TExit:	  RET
+		
+Timing		ENDP        ;闹钟时间设置
+
+TimingD1    PROC     NEAR
+                  CALL       Timing
+                  CMP        idf,0
+                  JNZ         TiD1_2
+                  JMP         TiD1_3
+TiD1_2:        DEC         bnowtime
+                  JMP         TiD1_1
+TiD1_3:       MOV        AL,secx
+                  MOV        secx1,AL
+                  MOV        AL,minx
+                  MOV        minx1,AL
+                  MOV        AL,hourx
+                  MOV        hourx1,AL
+TiD1_1:        RET
+TimingD1                   ENDP
+
+TimingD2     PROC      NEAR
+                    CALL       Timing
+                    CMP        idf,0
+                    JNZ         TiD2_2
+                    JMP         TiD2_3
+TiD2_2:          DEC        bnowtime
+                    JMP         TiD2_1
+TiD2_3:         MOV        AL,secx
+                    MOV        secx2,AL
+                    MOV        AL,minx
+                    MOV        minx2,AL
+                    MOV         AL,hourx
+                    MOV         hourx2,AL
+TiD2_1:         RET
+TimingD2                      ENDP
+
+TimingD3      PROC        NEAR
+                     CALL         Timing
+                     CMP          idf,0
+                      JNZ          TiD3_2
+                      JMP          TiD3_3
+TiD3_2:           DEC           bnowtime
+                      JMP           TiD3_1
+TiD3_3:           MOV         AL,secx
+                      MOV         secx3,AL
+                      MOV         AL,minx
+                      MOV         minx3,AL
+                      MOV         AL,hourx
+                      MOV         hourx3,AL
+TiD3_1:           RET
+TimingD3       ENDP
+
+;判断按了D键还是E键
+ConfirmD       PROC         NEAR
+CD_1:             CALL          GetKeyA
+                      JNB            CD_1
+                      CMP           AL,0DH
+                      JNZ            CD_3
+                      MOV          idf,0
+                      JMP            CD_2
+CD_3:             CMP            AL,0EH
+                      JNZ             CD_1
+                      MOV           idf,1
+                      JMP             CD_2
+CD_2:              RET
+ConfirmD                          ENDP
+
+;判断按了B键还是E键
+ConfirmB         PROC         NEAR
+CB_1:               CALL          GetKeyA
+                        JNB           CB_1
+                        CMP          AL,0BH
+                        JNZ           CB_3
+                        MOV         ibe,0
+                        JMP           CB_2
+CB_3:                CMP          AL,0EH
+                         JNZ           CB_1
+                         MOV         ibe,1
+                         JMP           CB_2
+CB_2:                 RET
+ConfirmB                            ENDP
+           
+;hour min sec转化成可显示格式
+TimeToBuffer	PROC	NEAR	
+	MOV	AL,sec	
+	XOR	AH,AH	
+	MOV	BL,10	
+	DIV	BL	
+	MOV	[SI],AH	
+	MOV	[SI + 1],AL	;秒
+	MOV	BYTE PTR [SI + 2],10H	;这位不显示
+	MOV	AL,min	
+	XOR	AH,AH	
+	DIV	BL	
+	MOV	[SI + 3],AH	
+	MOV	[SI + 4],AL		                ;分
+	MOV	BYTE PTR [SI + 5],10H  	;这位不显示
+	MOV	AL,hour	
+	XOR	AH,AH	
+	DIV	BL	
+	MOV	[SI + 6],AH		
+	MOV	[SI + 7],AL	;时
+	RET		
+TimeToBuffer	ENDP		
+;显示时分秒
+Display_LED	PROC	NEAR	
+	LEA	SI,buffer	
+	CALL	TimeToBuffer	
+	LEA	SI,buffer	
+	CALL	Display8		                 ;显示
+	RET		
+Display_LED              ENDP		
+;0.5s产生一次中断（+1S）
+Timer0Int:	PUSH	AX	
+	PUSH	DX	
+	MOV	bFlash,1	
+	INC	halfsec	
+	CMP	halfsec,2	
+	JNZ	Timer0Int1	
+	MOV	bNeedDisplay,1	
+	MOV	halfsec,0	
+	INC	sec	
+	CMP	sec,60	
+	JNZ	Timer0Int1	
+	MOV	sec,0	
+	INC	min	
+	CMP	min,60	
+	JNZ	Timer0Int1	
+	MOV	min,0	
+	INC	hour	
+	CMP	hour,24	
+	JNZ	Timer0Int1	
+	MOV	hour,0	
+Timer0Int1:MOV	DX,IO8259_0	
+	MOV	AL,20H	
+	OUT	DX,AL	
+	POP	DX	
+	POP	AX	
+	IRET
+;0.5s产生一次中断(-1S)
+Timer1Int:	PUSH	AX	
+	PUSH	DX	
+	MOV	bFlash,1	
+	INC	halfsec	
+	CMP	halfsec,2	
+	JNZ	Timer0Int1	
+	MOV	bNeedDisplay,1	
+	MOV	halfsec,0	
+	DEC	sec	
+	CMP	sec,-1	
+	JNZ	Timer1Int1	
+	MOV	sec,59	
+	DEC	min	
+	CMP	min,-1	
+	JNZ	Timer1Int1	
+	MOV	min,59	
+	DEC	hour	
+	CMP	hour,-1	
+	JNZ	Timer1Int1
+	MOV     over,1	
+	MOV	hour,24	
+Timer1Int1:MOV	DX,IO8259_0	
+	MOV	AL,20H	
+	OUT	DX,AL	
+	POP	DX	
+	POP	AX	
+	IRET
+			
+Init8253	PROC	NEAR	
+	MOV	DX,Con_8253	
+	MOV	AL,34H	
+	OUT	DX,AL	;计数器T0设置在模式2状态,HEX计数
+	MOV	DX,T0_8253	
+	MOV	AL,12H	
+	OUT	DX,AL	
+	MOV	AL,7AH	
+	OUT	DX,AL	;CLK0=62.5kHz,0.5s定时
+	RET		
+Init8253		ENDP		
+Init8259	PROC	NEAR	
+	MOV	DX,IO8259_0  ;ICW1初始化,使用ICW4	
+	MOV	AL,13H	
+	OUT	DX,AL	
+	MOV	DX,IO8259_1   ;ICW2初始化，采用中断IR0	
+	MOV	AL,08H	
+	OUT	DX,AL	
+	MOV	AL,09H	;ICW4初始化，
+	OUT	DX,AL	
+	MOV	AL,0FEH	;OCW1初始化，屏蔽IR1~IR7
+	OUT	DX,AL	
+	RET		
+Init8259		ENDP
+
+INIT8255	PROC	NEAR		
+	MOV	DX,PC_8255	
+	MOV	AL,0FH	;PC7置零
+	OUT	DX,AL	
+	RET		
+INIT8255	ENDP
+;+1S		
+WriIntver	PROC	NEAR	
+	PUSH	ES	
+	MOV	AX,0	
+	MOV	ES,AX	
+	MOV	DI,20H	
+	LEA	AX,Timer0Int	
+	STOSW		
+	MOV	AX,CS	
+	STOSW		
+	POP	ES	
+	RET		
+WriIntver	ENDP		
+;-1S
+WriIntver1	PROC	NEAR	
+	PUSH	ES	
+	MOV	AX,0	
+	MOV	ES,AX	
+	MOV	DI,20H	
+	LEA	AX,Timer1Int	
+	STOSW		
+	MOV	AX,CS	
+	STOSW		
+	POP	ES	
+	RET		
+WriIntver1	ENDP	
+;整点报时		
+bell	 PROC	NEAR	
+                 MOV	DX,PC_8255	
+                 MOV	AL,0EH	
+                 OUT	DX,AL
+                 CALL	DL1S
+                 CALL	OFF
+                 CALL       DL1S
+                 MOV       AL,sec
+                 ADD	AL,1	
+b_1:	 RET			
+bell 	 ENDP
+        
+bell1        PROC        NEAR
+               MOV         cnt,1
+b1_3:       CMP          cnt,0
+               JNZ            b1_1
+               JMP           b1_2
+b1_1:       DEC           cnt
+               CALL          bell
+               JMP           b1_3
+b1_2:       RET
+bell1                         ENDP
+
+bell2        PROC        NEAR
+               MOV         cnt,2
+b2_3:       CMP          cnt,0
+               JNZ            b2_1
+               JMP           b2_2
+b2_1:       DEC           cnt
+               CALL          bell
+               JMP           b2_3
+b2_2:       RET
+bell2        ENDP
+
+bell3        PROC        NEAR
+               MOV         cnt,3
+b3_3:       CMP          cnt,0
+               JNZ            b3_1
+               JMP           b3_2
+b3_1:       DEC           cnt
+               CALL          bell
+               JMP           b3_3
+b3_2:       RET
+bell3        ENDP
+
+bell4        PROC         NEAR 
+               MOV          cnt,4
+b4_3:       CMP           cnt,0
+              JNZ             b4_1
+              JMP             b4_2
+b4_1:      DEC             cnt
+              CALL            bell
+              JMP             b4_3
+b4_2:      RET
+bell4       ENDP
+
+bell5        PROC         NEAR
+               MOV          cnt,5
+b5_3:       CMP           cnt,0
+               JNZ             b5_1
+               JMP             b5_2
+b5_1:       DEC             cnt
+               CALL            bell
+               JMP             b5_3
+b5_2:        RET
+bell5                           ENDP
+
+bell6        PROC          NEAR
+               MOV           cnt,6
+b6_3:       CMP            cnt,0
+               JNZ              b6_1
+               JMP             b6_2
+b6_1:       DEC             cnt
+               CALL            bell
+               JMP             b6_3
+b6_2:       RET
+bell6                           ENDP
+
+bell7        PROC          NEAR
+               MOV           cnt,7
+b7_3:       CMP            cnt,0
+               JNZ              b7_1
+               JMP              b7_2
+b7_1:       DEC             cnt
+               CALL            bell
+               JMP             b7_3
+b7_2:       RET
+bell7                           ENDP
+
+bell8        PROC          NEAR
+               MOV           cnt,8
+b8_3:       CMP            cnt,0
+               JNZ             b8_1
+               JMP             b8_2
+b8_1:       DEC             cnt
+               CALL            bell
+               JMP             b8_3
+b8_2:       RET
+bell8                           ENDP
+
+bell9        PROC          NEAR
+               MOV           cnt,9
+b9_3:       CMP            cnt,0
+               JNZ              b9_1
+               JMP              b9_2
+b9_1:       DEC              cnt
+               CALL             bell
+               JMP              b9_3
+b9_2:       RET
+bell9                           ENDP
+
+bell10        PROC         NEAR
+                 MOV          cnt,10
+b10_3:       CMP           cnt,0
+                 JNZ             b10_1
+                 JMP             b10_2
+b10_1:       DEC             cnt
+                 CALL           bell
+                 JMP            b10_3
+b10_2:        RET
+bell10                           ENDP
+
+bell11        PROC          NEAR
+                 MOV           cnt,11
+b11_3:       CMP            cnt,0
+                 JNZ             b11_1
+                 JMP             b11_2
+b11_1:        DEC            cnt
+                 CALL            bell
+                 JMP             b11_3
+b11_2:       RET
+bell11        ENDP
+
+bell12        PROC          NEAR
+                 MOV           cnt,12
+b12_3:       CMP            cnt,0
+                 JNZ             b12_1
+                 JMP             b12_2
+b12_1:        DEC            cnt
+                 CALL            bell
+                 JMP             b12_3
+b12_2:        RET
+bell12                           ENDP
+
+OFF	PROC	NEAR
+	MOV	DX,PC_8255
+	MOV	AL,0FH
+	OUT	DX,AL
+	RET	
+OFF	ENDP
+
+DL500ms	PROC	NEAR
+	PUSH	CX
+	MOV	CX,60000
+DL500ms1:LOOP	DL500ms1
+	POP	CX
+	RET	
+DL500ms	ENDP	
+DL1S	PROC	NEAR
+	PUSH	CX
+	MOV	CX,2
+DL1S1:	CALL	DL500ms
+	LOOP	DL1S1
+	POP	CX
+	RET	
+DL1S	ENDP
+
+NowTime	PROC	NEAR      ;8~12,14~18整点报时
+	CMP	bCount,0
+	JNZ	FU1
+	CMP	sec,0
+	JNZ	Fu1
+	CMP	min,0
+	JNZ	Fu1
+	CMP         hour,8
+	JNZ          NT_11
+	CALL        bell8
+FU1:	JMP         NExit
+NT_11:      CMP        hour,9
+                JNZ          NT_22
+                CALL        bell9
+                JMP         NExit
+NT_22:      CMP        hour,10
+                JNZ          NT_33
+                CALL        bell10
+                JMP         NExit
+NT_33:      CMP        hour,11
+                JNZ          NT_4
+                CALL        bell11
+                JMP         NExit
+NT_4:       CMP         hour,12
+                JNZ          NT_5
+                CALL        bell12
+                JMP          NExit
+NT_5:        CMP        hour,14
+                JNZ           NT_6
+                 CALL        bell2
+                 JMP         NExit
+NT_6:        CMP         hour,15
+                 JNZ          NT_7
+                 CALL        bell3
+                 JMP         NExit
+NT_7:        CMP         hour,16
+                 JNZ          NT_8
+                 CALL        bell4
+                 JMP         NExit
+NT_8:         CMP        hour,17
+                 JNZ          NT_9
+                 CALL        bell5
+                 JMP         NExit
+NT_9:        CMP         hour,18
+                 JNZ          NExit
+                 CALL        bell6
+                 JMP          NExit        
+NExit:	 RET
+NowTime	 ENDP
+;判断是否到了定时时间
+NowTimeSelf   PROC     NEAR
+                       JNZ         NTD_1
+                       CMP       bnowtime,0
+FU4:                JMP         NTExit
+NTD_1:            CMP        bCount,0
+                       JNZ         FU4
+                       JMP        NTD_2
+NTD_2:            MOV       AL,secx1
+                       CMP        AL,sec
+                       JNZ          NTD_3
+                       JMP         NTD_2_1
+NTD_2_1:         MOV        AL,minx1
+                       CMP         AL,min
+                       JNZ           NTD_3
+                       JMP           NTD_2_2
+NTD_2_2:         MOV         AL,hourx1
+                       CMP          AL,hourx
+                       JNZ            NTD_3
+                       DEC           bnowtime
+                       CALL          bell1
+                       JMP           NTD_3
+NTD_3:            MOV          AL,secx2
+                       CMP          AL,sec
+                       JNZ            NTD_4
+                       JMP            NTD_3_1
+NTD_3_1:         MOV          AL,minx2
+                       CMP           AL,min
+                       JNZ            NTD_4
+                       JMP            NTD_3_2
+NTD_3_2:         MOV          AL,hourx2
+                       CMP           AL,hour
+                       JNZ            NTD_4
+                       DEC            bnowtime
+                       CALL           bell2
+                       JMP            NTD_4
+NTD_4:             MOV         AL,secx3
+                       CMP           AL,sec
+                       JNZ             NTExit
+                       JMP             NTD_4_1
+NTD_4_1:         MOV           AL,minx3
+                       CMP            AL,min
+                       JNZ              NTExit
+                       JMP             NTD_4_2
+NTD_4_2:         MOV           AL,hourx3
+                       CMP            AL,hour
+                       JNZ              NTExit
+                       CALL            bell3
+                       DEC             bnowtime
+NTExit:             RET
+NowTimeSelf   ENDP
+
+;正计时
+ZC       PROC          NEAR
+           CALL            StorageTime
+           CALL            Zero1
+ZC_1:   CALL            Display_LED
+
+           CALL            DisLine1	;液晶板上显示时分秒
+
+           CALL            Normal
+           CALL            GetKeyA
+           JNB              ZC_1
+           CMP            AL,0EH
+           JNZ              ZC_3
+           MOV            bType,0
+           MOV            bCount,0
+           CALL            Recover
+           JMP              ZC_2 
+ZC_3:   CMP             AL,0AH
+           JNZ               ZC_1
+           CALL             STOP
+           CALL             ZC_1   
+ZC_2:                       RET
+ZC       ENDP
+;计时时暂停
+STOP  PROC   NEAR
+          CALL     Display_LED
+          CALL     StorageT
+ST_1:  CALL     GetKeyA
+         JNB       ST_1
+         CMP      AL,0AH
+         JNZ        ST_1
+         CALL      RecoverT
+ST_2:  RET
+STOP               ENDP
+;暂停时保存时间
+StorageT      PROC   NEAR
+        MOV   AL,sec
+        MOV   sect,AL
+        MOV   AL,min
+        MOV   mint,AL
+        MOV   AL,hour
+        MOV   hourt,AL
+STExit:   RET
+StorageT       ENDP
+;暂停恢复时间
+RecoverT      PROC    NEAR
+        MOV    AL,sect
+        MOV    sec,AL
+        MOV    AL,mint
+        MOV    min,AL
+        MOV    AL,hourt
+        MOV    hour,AL
+RT_1:   RET
+RecoverT      ENDP
+
+;倒计时
+DC       PROC  NEAR 
+        LEA	SI,buffer1	
+	CALL	TimeToBuffer	
+	MOV	Number,0	
+RKey:	CMP	bFlash,0	
+	JZ	RKey2	
+	LEA	SI,buffer1	
+	LEA	DI,buffer	
+	MOV	CX,8	
+	REP	MOVSB	
+	CMP	halfsec,0	
+	JNZ	RFLASH	
+	MOV	BL,number	
+	NOT	BL	
+	AND	BX,07H	
+	LEA	SI,buffer	
+	MOV	BYTE PTR [SI+BX],10H	;当前设置位置产生闪烁效果
+RFLASH:	LEA	SI,buffer	
+	CALL	Display8
+
+                CALL  	DisLine1	                                ;液晶板上显示时分秒
+	
+	MOV	bFlash,0	
+RKey2:	CALL	GetKeyA	
+	JNB	RKey	
+	CMP	AL,0EH	;放弃设置
+	JNZ	RKey1
+	MOV        bType,0	
+	MOV        bCount,0
+	JMP	RExit	
+RKey1:	CMP	AL,0BH	
+	JNZ          ReadTime1
+	JMP          ReadTime8	
+ReadTime1:	CMP	AL,10	
+	JNB	RKey		                ;无效按键
+	CMP	number,0	
+	JNZ	ReadTime2	
+	CMP	AL,3		                ;调整时的十位数
+	JNB	RKey	
+	MOV	buffer1 + 7,AL	
+	JMP	ReadTime7	
+ReadTime2:	CMP	number,1	
+	JNZ	ReadTime3	
+	CMP	buffer1 + 7,1	                 ;调整时的个位数
+	JZ	ReadTime2_1	
+	CMP	AL,4	
+	JNB	RKey	
+ReadTime2_1:	MOV	buffer1 + 6,AL	
+	INC	number	
+	JMP	ReadTime7	
+ReadTime3:	CMP	number,3	
+	JNZ	ReadTime4	
+	CMP	AL,6		                ;调整分的十位数
+	JNB	FU5	
+	MOV	buffer1 + 4,AL	
+	JMP	ReadTime7		
+ReadTime4:	CMP	number,4	
+	JNZ	ReadTime5	
+	MOV	buffer1 + 3,AL	               ;调整分的个位数
+	INC	number	
+	JMP	ReadTime7	
+ReadTime5:	CMP	number,6	
+	JNZ	ReadTime6	
+	CMP	AL,6		               ;调整秒的十位数
+	JB	ReadTime5_1	
+FU5:	JMP	RKey	
+ReadTime5_1:	MOV	buffer1 + 1,AL	
+	JMP	ReadTime7	
+ReadTime6:	MOV	buffer1,AL      	;调整秒的个位数
+ReadTime7:	INC	number	
+	CMP	number,8	
+	JNB	ReadTime9	
+	MOV	bFlash,1	                                ;需要刷新
+	JMP	RKey
+ReadTime9:  LEA  SI,buffer1
+          CALL Display8
+          
+          LEA		SI,buffer1	
+          LEA		DI,buffer	
+          MOV	CX,8	
+          REP	                MOVSB
+          CALL  	DisLine1	                                 ;液晶板上显示时分秒
+          
+          CALL               ConfirmB
+          CMP                ibe,1
+          JNZ                 ReadTime8
+          MOV               bType,0
+          MOV               bCount,0
+          JMP                 RExit		
+ReadTime8:	MOV	AL,buffer1 + 1	;确认
+	MOV	BL,10	
+	MUL	BL	
+	ADD	AL,buffer1	
+	MOV	secc,AL		                 ;秒
+	MOV	AL,buffer1 + 4	
+	MUL	BL	
+	ADD	AL,buffer1 + 3	
+	MOV	minc,AL	;分
+	MOV	AL,buffer1 + 7	
+	MUL	BL
+	ADD	AL,buffer1 + 6	
+	MOV	hourc,AL	;时
+DC_1: CALL    StorageTime
+         CALL     Set
+DC_2:   
+        CALL      Display_LED
+        
+        CALL      DisLine1	;液晶板上显示时分秒
+        
+        CALL      Normal
+        CMP      over,1
+        JNZ        DC_3
+        MOV      over,0
+        CALL      bell
+        CALL      IFEH
+        JMP       DC_5
+DC_3:   CALL  GetKeyA
+        JNB       DC_2
+        CMP      AL,0EH
+        JNZ       DC_4
+DC_5:   MOV  bType,0
+        MOV      bCount,0
+        MOV      over,0
+        CALL       Recover
+FU11:  JMP      RExit
+DC_4:  CMP     AL,0AH
+        JNZ         DC_2
+        CALL       STOP
+        MOV       over,0
+        JMP        DC_2    	
+RExit:	       RET		      
+DC                  ENDP
+
+;倒计时结束时是否按E键
+IFEH   PROC           NEAR
+I_1:    CALL             Zero1
+         CALL             Display_LED
+        
+         CALL             DisLine1	;液晶板上显示时分秒
+        
+         CALL             GetKeyA
+         JNB               I_1
+         CMP             AL,0EH
+         JNZ               I_1
+         JMP              IExit
+IExit:  RET
+IFEH                      ENDP
+
+;倒计时时设置初始值
+Set    PROC  NEAR
+        MOV  AL,secc
+        MOV  sec,AL
+        MOV  AL,minc
+        MOV  min,AL
+        MOV  AL,hourc
+        MOV  hour,AL 
+        RET
+Set   ENDP 
+
+;计时时使保存时间正常计时
+Normal         PROC   NEAR
+        CMP  halfsec,0
+        JNZ  AExit
+        INC  time
+        CMP  time,12
+        JNZ  AExit
+        MOV  time,0
+        INC  seck
+        CMP  seck,60        
+        JNZ  AExit
+        MOV  seck,0
+        INC  mink
+        CMP  mink,60
+        JNZ  AExit
+        MOV  mink,0
+        INC  hourk
+        CMP  hourk,24
+        JNZ  AExit
+        MOV  hourk,0
+AExit:    RET
+Normal           ENDP
+;计时时暂时保存时间
+StorageTime    PROC   NEAR
+        MOV  AL,sec
+        MOV  seck,AL
+        MOV  AL,min
+        MOV  mink,AL
+        MOV  AL,hour
+        MOV  hourk,AL
+        RET
+StorageTime      ENDP
+;置零
+Zero1           PROC    NEAR
+        MOV  sec,0
+        MOV  min,0
+        MOV  hour,0
+        RET
+Zero1    ENDP
+
+;计时结束恢复现在时间
+Recover       PROC   NEAR
+       MOV     AL,seck
+       ADD     AL,1
+       MOV     sec,AL
+       MOV     AL,mink
+       MOV     min,AL
+       MOV     AL,hourk
+       MOV     hour,AL
+       RET
+Recover     ENDP
+;判断计时方式选择中断服务程序
+Select    PROC    NEAR
+       XOR      bType,00H
+       CMP     bType,1
+       JNZ      Se_1
+       CALL     WriIntver1
+       JMP      SeExit
+Se_1:  CALL   WriIntver
+SeExit:  RET       
+Select    ENDP
+
+;以下代码均为液晶屏显示程序
+;延时程序
+DelayTime	PROC	NEAR	
+	MOV	CX,0	
+	LOOP		$	
+	LOOP		$	
+	RET		
+DelayTime	ENDP	
+
+DisLine1	PROC	NEAR
+	LEA	SI,Line3_1	
+	MOV	AL,4		;A-起始显示行地址，第6行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL0	;左半屏，显示一个字子程序
+	LEA	SI,Line3_2	
+	MOV	AL,4	
+	MOV	AH,48	
+	CALL	WordDISL0	
+	LEA	SI,Line3_3	
+	MOV	AL,4	
+	MOV	AH,0	
+	CALL	WordDISR0	;右半屏，显示一个字子程序
+	LEA	SI,Line3_4
+	MOV	AL,4	
+	MOV	AH,16	
+	CALL	WordDISR0	
+	RET		
+	RET		
+DisLine1	ENDP
+DisLine3		PROC		NEAR	;显示"电子闹钟"
+	LEA	SI,Line1_1	
+	MOV	AL,2		;A-起始显示行地址，第6行
+	MOV	AH,0	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL0	;左半屏，显示一个字子程序
+	LEA	SI,Line1_2	
+	MOV	AL,2	
+	MOV	AH,16	
+	CALL	WordDISL0
+	LEA	SI,Line1_3
+	MOV	AL,2	
+	MOV	AH,32	
+	CALL	WordDISL0	;右半屏，显示一个字子程序
+	LEA	SI,Line1_4	
+	MOV	AL,2	
+	MOV	AH,48	
+	CALL	WordDISL0
+	LEA	SI,Line1_5	
+	MOV	AL,2		;A-起始显示行地址，第6行
+	MOV	AH,0	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISR0	;左半屏，显示一个字子程序
+	LEA	SI,Line1_3	
+	MOV	AL,2	
+	MOV	AH,16	
+	CALL	WordDISR0	
+	LEA	SI,Line1_3
+	MOV	AL,2	
+	MOV	AH,32	
+	CALL	WordDISR0	;右半屏，显示一个字子程序
+	LEA	SI,Line1_2	
+	MOV	AL,2	
+	MOV	AH,48	
+	CALL	WordDISR0
+	RET		
+DisLine3		ENDP	
+
+
+WordDisL0	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispL	
+	RET		
+WordDisL0	ENDP		
+
+WordDisR0	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispR	
+	RET		
+WordDisR0	ENDP
+
+DisLine2		PROC		NEAR	
+	
+	LEA	SI,Line8_1	
+	MOV	AL,2		;A-起始显示行地址，第6行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL	;左半屏，显示一个字子程序
+	LEA	SI,Line8_2	
+	MOV	AL,2	
+	MOV	AH,48	
+	CALL	WordDISL	
+	LEA	SI,Line8_3	
+	MOV	AL,2	
+	MOV	AH,0	
+	CALL	WordDISR	;右半屏，显示一个字子程序
+	LEA	SI,Line8_4	
+	MOV	AL,2	
+	MOV	AH,16	
+	CALL	WordDISR	
+
+	LEA	SI,Line3_1	
+	MOV	AL,4		;A-起始显示行地址，第6行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL0	;左半屏，显示一个字子程序
+	LEA	SI,Line3_2	
+	MOV	AL,4	
+	MOV	AH,48	
+	CALL	WordDISL0	
+	LEA	SI,Line3_3	
+	MOV	AL,4	
+	MOV	AH,0	
+	CALL	WordDISR0	;右半屏，显示一个字子程序
+	LEA	SI,Line3_4	
+	MOV	AL,4	
+	MOV	AH,16	
+	CALL	WordDISR0	
+		
+	RET		
+DisLine2		ENDP
+
+WordDisL1	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispL	
+	RET		
+WordDisL1	ENDP		
+
+WordDisR1	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispR	
+	RET		
+WordDisR1	ENDP				
+
+SEC1YJP		PROC	NEAR
+		CMP	buffer,	1
+		JE	SEC1ONE
+		CMP	buffer,	2
+		JE	SEC1TWO
+		CMP	buffer,	3
+		JE	SEC1THREE
+		CMP	buffer,	4
+		JE	SEC1FOUR
+		CMP	buffer,	5
+		JE	SEC1FIVE
+		CMP	buffer,	6
+		JE	SEC1SIX
+		CMP	buffer,	7
+		JE	SEC1SEVEN
+		CMP	buffer,	8
+		JE	SEC1EIGHT
+		CMP	buffer,	9
+		JE	SEC1NINE
+		CMP	buffer,	0
+		JE	SEC1ZERO
+                                CMP         buffer,10H
+                                JE              SEC1NO
+SEC1NO:                  LEA           SI,                            NO
+                               JMP           S1EXIT
+SEC1ONE:	LEA	SI,		                ONE
+		JMP	S1EXIT
+SEC1TWO:	LEA	SI,		TWO
+		JMP	S1EXIT
+SEC1THREE:	LEA	SI,		THREE
+		JMP	S1EXIT
+SEC1FOUR:	LEA	SI,		FOUR
+		JMP	S1EXIT
+SEC1FIVE:	LEA	SI,		                FIVE
+		JMP	S1EXIT
+SEC1SIX:	LEA	SI,		                SIX
+		JMP	S1EXIT
+SEC1SEVEN:	LEA	SI,		SEVEN
+		JMP	S1EXIT
+SEC1EIGHT:	LEA	SI,		EIGHT
+		JMP	S1EXIT
+SEC1NINE:	LEA	SI,		NINE
+		JMP	S1EXIT
+SEC1ZERO:	LEA	SI,		ZERO
+S1EXIT:		RET
+SEC1YJP		ENDP
+
+SEC2YJP		PROC	NEAR
+		CMP	buffer+1,	1
+		JE	SEC2ONE
+		CMP	buffer+1,	2
+		JE	SEC2TWO
+		CMP	buffer+1,	3
+		JE	SEC2THREE
+		CMP	buffer+1,	4
+		JE	SEC2FOUR
+		CMP	buffer+1,	5
+		JE	SEC2FIVE
+		CMP	buffer+1,	0
+		JE	SEC2ZERO
+                                CMP         buffer+1,10H
+                                JE              SEC2NO
+SEC2No:                   LEA           SI,                            NO
+                                JMP     S2EXIT
+SEC2ONE:	LEA	SI,		                ONE
+		JMP	S2EXIT
+SEC2TWO:	LEA	SI,		TWO
+		JMP	S2EXIT
+SEC2THREE:	LEA	SI,		THREE
+		JMP	S2EXIT
+SEC2FOUR:	LEA	SI,		FOUR
+		JMP	S2EXIT
+SEC2FIVE:	LEA	SI,		                FIVE
+		JMP	S2EXIT
+SEC2ZERO:	LEA	SI,		ZERO
+S2EXIT:		RET
+SEC2YJP		ENDP
+
+MIN1YJP		PROC	NEAR
+		CMP	buffer+3,	1
+		JE	MIN1ONE
+		CMP	buffer+3,	2
+		JE	MIN1TWO
+		CMP	buffer+3,	3
+		JE	MIN1THREE
+		CMP	buffer+3,	4
+		JE	MIN1FOUR
+		CMP	buffer+3,	5
+		JE	MIN1FIVE
+		CMP	buffer+3,	6
+		JE	MIN1SIX
+		CMP	buffer+3,	7
+		JE	MIN1SEVEN
+		CMP	buffer+3,	8
+		JE	MIN1EIGHT
+		CMP	buffer+3,	9
+		JE	MIN1NINE
+		CMP	buffer+3,	0
+		JE	MIN1ZERO
+                                CMP         buffer+3,10H
+                                JE             MIN1NO
+MIN1NO:                  LEA          SI,                             NO
+                                JMP     M1EXIT
+MIN1ONE:	LEA	SI,		ONE
+		JMP	M1EXIT
+MIN1TWO:	LEA	SI,		TWO
+		JMP	M1EXIT
+MIN1THREE:	LEA	SI,		THREE
+		JMP	M1EXIT
+MIN1FOUR:	LEA	SI,		FOUR
+		JMP	M1EXIT
+MIN1FIVE:	LEA	SI,		FIVE
+		JMP	M1EXIT
+MIN1SIX:	LEA	SI,		SIX
+		JMP	M1EXIT
+MIN1SEVEN:	LEA	SI,		SEVEN
+		JMP	M1EXIT
+MIN1EIGHT:	LEA	SI,		EIGHT
+		JMP	M1EXIT
+MIN1NINE:	LEA	SI,		NINE
+		JMP	M1EXIT
+MIN1ZERO:	LEA	SI,		ZERO
+M1EXIT:		RET
+MIN1YJP		ENDP
+
+MIN2YJP		PROC	NEAR
+		CMP	buffer+4,	1
+		JE	MIN2ONE
+		CMP	buffer+4,	2
+		JE	MIN2TWO
+		CMP	buffer+4,	3
+		JE	MIN2THREE
+		CMP	buffer+4,	4
+		JE	MIN2FOUR
+		CMP	buffer+4,	5
+		JE	MIN2FIVE
+		CMP	buffer+4,	0
+		JE	MIN2ZERO
+                                CMP         buffer+4,10H
+                                JE             MIN2NO
+MIN2NO:                  LEA          SI,                            NO
+                                JMP          M2EXIT
+MIN2ONE:	LEA	SI,		ONE
+		JMP	M2EXIT
+MIN2TWO:	LEA	SI,		TWO
+		JMP	M2EXIT
+MIN2THREE:	LEA	SI,		THREE
+		JMP	M2EXIT
+MIN2FOUR:	LEA	SI,		FOUR
+		JMP	M2EXIT
+MIN2FIVE:	LEA	SI,		FIVE
+		JMP	M2EXIT
+MIN2ZERO:	LEA	SI,		ZERO
+M2EXIT:		RET
+MIN2YJP		ENDP
+
+HOUR1YJP	PROC	NEAR
+		CMP	buffer+6,	1
+		JE	HOUR1ONE
+		CMP	buffer+6,	2
+		JE	HOUR1TWO
+		CMP	buffer+6,	3
+		JE	HOUR1THREE
+		CMP	buffer+6,	4
+		JE	HOUR1FOUR
+		CMP	buffer+6,	5
+		JE	HOUR1FIVE
+		CMP	buffer+6,	6
+		JE	HOUR1SIX
+		CMP	buffer+6,	7
+		JE	HOUR1SEVEN
+		CMP	buffer+6,	8
+		JE	HOUR1EIGHT
+		CMP	buffer+6,	9
+		JE	HOUR1NINE
+		CMP	buffer+6,	0
+		JE	HOUR1ZERO
+                                CMP         buffer+6,10H
+                                JE              HOUR1NO
+HOUR1NO:               LEA           SI,            NO
+                                JMP          H1EXIT
+HOUR1ONE:	LEA	SI,	ONE
+		JMP	H1EXIT
+HOUR1TWO:	LEA	SI,	TWO
+		JMP	H1EXIT
+HOUR1THREE:	LEA	SI,	THREE
+		JMP	H1EXIT
+HOUR1FOUR:	LEA	SI,	FOUR
+		JMP	H1EXIT
+HOUR1FIVE:	LEA	SI,	FIVE
+		JMP	H1EXIT
+HOUR1SIX:	LEA	SI,	SIX
+		JMP	H1EXIT
+HOUR1SEVEN:	LEA	SI,	SEVEN
+		JMP	H1EXIT
+HOUR1EIGHT:	LEA	SI,	EIGHT
+		JMP	H1EXIT
+HOUR1NINE:	LEA	SI,	NINE
+		JMP	H1EXIT
+HOUR1ZERO:	LEA	SI,	ZERO
+H1EXIT:		RET
+HOUR1YJP	ENDP
+
+HOUR2YJP	PROC	NEAR
+		CMP	buffer+7,	1
+		JE	HOUR2ONE
+		CMP	buffer+7,	2
+		JE	HOUR2TWO
+		CMP	buffer+7,	0
+		JE	HOUR2ZERO
+                                CMP         buffer+7,10H
+                                JE             HOUR2NO
+HOUR2NO:               LEA          SI,                             NO
+                                JMP          H2EXIT
+HOUR2ONE:	LEA	SI,		ONE
+		JMP	H2EXIT
+HOUR2TWO:	LEA	SI,		TWO
+		JMP	H2EXIT
+HOUR2ZERO:	LEA	SI,		ZERO
+H2EXIT:		RET
+HOUR2YJP	ENDP
+
+LCD_INIT	PROC	NEAR	
+	MOV	AL,3EH	;初始化左半屏，关显示
+	CALL	WRComL	;写指令子程序
+	MOV	AL,FirstLine	;设置起始显示行，第0行
+	CALL	WRComL	
+	MOV	AL,3EH	;初始化右半屏，关显示
+	CALL	WRComR	;写指令子程序
+	MOV	AL,FirstLine	;设置起始显示行，第0行
+	CALL	WRComR	
+	CALL	LCDClear	;清屏
+	MOV	AL,3FH	;开显示
+	CALL	WRComL	
+	MOV	AL,3FH	;开显示
+	CALL	WRComR	
+	RET		
+LCD_INIT		ENDP		
+;清屏
+LCDClear	PROC		NEAR	
+;清左半屏
+	MOV	AL,0	;起始行，第0行
+	MOV	AH,0		;起始列，第0列
+LCDClearL1:	PUSH		AX	
+	MOV	CX,64	
+	CALL	SETXYL	;设置起始显示行列地址
+LCDClearL2:	MOV	AL,0	
+	CALL	WRDATAL	
+	LOOP	LCDClearL2	
+	POP	AX	
+	INC	AX	
+	CMP	AL,8	;共8行
+	JNZ	LCDClearL1	
+;清右半屏
+	MOV	AL,0		;起始行，第0行
+	MOV	AH,0		;起始列，第0列
+LCDClearR1:	PUSH		AX	
+	MOV	CX,64	
+	CALL	SETXYR	;设置起始显示行列地址
+LCDClearR2:	XOR	AL,AL	
+	CALL	WRDATAR	
+	LOOP	LCDClearR2	
+	POP	AX	
+	INC	AL	
+	CMP	AL,8		;共8行
+	JNZ	LCDClearR1	
+	RET		
+LCDClear	ENDP		
+
+
+ByteDisL		PROC	NEAR	
+	MOV	CX,8      ;显示8个字节数据，用于显示一个英文/符号
+	CALL	DispL	
+	RET		
+ByteDisL	ENDP		
+WordDisL	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispL	
+	RET		
+WordDisL	ENDP
+TimeDisL	PROC	NEAR
+	MOV	CX,10
+	CALL	DispL
+	RET
+TimeDisL	ENDP		
+TimeDisR	PROC	NEAR
+	MOV	CX,10
+	CALL	DispR
+	RET
+TimeDisR	ENDP	
+DispL	PROC	NEAR	
+	PUSH	AX	
+	PUSH	CX	
+	CALL	SETXYL	;设置起始显示行列地址
+	CALL	DisplayL	;显示上半行数据
+	POP	CX	
+	POP	AX	
+	INC	AL	
+	CALL	SETXYL	;设置起始显示行列地址
+	CALL	DisplayL		;显示下半行数据
+	RET			
+DispL	ENDP		
+;右半屏显示一个字节/字：AL-起始显示行序数X(0-7)；AH-起始显示列序数Y(0-63)；SI-显示字
+;数据首地址
+ByteDisR		PROC	ENAR	
+	MOV	CX,8       ;显示8个字节数据，用于显示一个英文/符号
+	CALL	DispR	
+	RET		
+ByteDisR	ENDP		
+WordDisR	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispR	
+	RET		
+WordDisR	ENDP		
+DispR	PROC	NEAR	
+	PUSH	AX	
+	PUSH	CX	
+	CALL	SETXYR	;设置起始显示行列地址
+	CALL	DisplayR		;显示上半行数据
+	POP	CX	
+	POP	AX	
+	INC	AL	
+	CALL	SETXYR	;设置起始显示行列地址
+	CALL	DisplayR	;显示下半行数据
+	RET		
+DispR	ENDP		
+;显示图形	
+;显示左半屏一行图形,AL-X起始行序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisL	PROC	NEAR	
+	MOV	CX,64	
+	CALL	SETXYL	;设置起始显示行列
+	CALL	DisplayL		;显示数据
+	RET 		
+LineDisL	ENDP		
+;显示右半屏一行图形,AL-X起始行地址序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisR	PROC	NEAR	
+	MOV	CX,64	
+	CALL	SETXYR	;设置起始显示行列
+	CALL	DisplayR	;显示数据
+	RET			
+LineDisR	ENDP		
+;基本控制
+;显示左半屏数据，R7-显示数据个数
+DisplayL		PROC		NEAR	
+	LODSB		
+	CALL	WRDataL	;写左半屏数据
+	LOOP	DisplayL	
+	RET		
+DisplayL	ENDP		
+;显示右半屏数据，R7-显示数据个数
+DisplayR	PROC		NEAR	
+	LODSB		
+	CALL	WRDataR	;写左半屏数据
+	LOOP	DisplayR	
+	RET		
+DisplayR	ENDP		
+;设置左半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYL	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL	WRComL	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL	WRComL	
+	RET		
+SETXYL	ENDP		
+;设置右半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYR	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL	WRComR	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL	WRComR	
+	RET		
+SETXYR	ENDP		
+;写左半屏控制指令，A-写入指令
+WRComL	PROC		NEAR	
+	MOV	DX,WR_COM_AD_L	
+	OUT	DX,AL	
+WRComL1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRComL1	
+	RET		
+WRComL	ENDP		
+;写右半屏控制指令，A-写入指令
+WRComR		PROC		NEAR	
+	MOV	DX,WR_COM_AD_R	
+	OUT	DX,AL	
+WRComR1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRComR1	
+	RET		
+WRComR	ENDP		
+;写左半屏数据，A-写入数据	
+WRDataL	PROC		NEAR	
+	MOV	DX,WR_DATA_AD_L	
+	OUT	DX,AL	
+WRDataL1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRDataL1	
+	RET		
+WRDataL	ENDP		
+;写右半屏数据，A-写入数据	
+WRDataR	PROC		NEAR	
+	MOV	DX,WR_DATA_AD_R	
+	OUT	DX,AL	
+WRDataR1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H		;检查液晶显示是否处于忙状态
+	JNZ	WRDataR1	
+	RET		
+WRDataR ENDP
+END START

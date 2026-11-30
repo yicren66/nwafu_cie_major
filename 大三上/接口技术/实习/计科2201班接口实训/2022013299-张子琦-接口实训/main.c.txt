@@ -1,0 +1,800 @@
+#define IOCON 0x273 // 16位总线，高8位用来传送地址信号，低8位用来传输数据
+#define IOA 0x270   // 输入数据端口
+#define IOB 0x272   // 控制步进电机
+#define IOC 0x271   // 控制数码管
+
+#define AD0809 0x250 // ADC
+
+#define OUT373 0x230 // 锁存器，锁存信号为高电平时输出随着输入变化而变化,锁存信号为低电平时其输出不在变化保持原态。
+
+#define TCONTRO 0xA006 // 8253控制端口
+#define TCON0 0xA000   // 8253通道0
+
+#define WR_COM_AD_L 0x244  // 写左半屏指令地址
+#define WR_COM_AD_R 0x240  // 写右半屏指令地址
+#define WR_DATA_AD_L 0x246 // 写左半屏数据地址
+#define WR_DATA_AD_R 0x242 // 写右半屏数据地址
+#define RD_BUSY_AD 0x241   // 查忙地址
+#define RD_DATA_AD 0x243   // 读数据地址
+#define X 0xB8             // 起始显示行基址
+#define Y 0x40             // 起始显示列基址
+#define FirstLine 0xC0
+#define u8 char                                                  // 起始显示行
+u8 buffer[8] = {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10}; // 显示缓冲区
+
+extern void outportb(unsigned int, char);
+extern char inportb(unsigned int);
+
+unsigned char table1[8] = {0x22, 0x26, 0x24, 0x2c, 0x28, 0x29, 0x21, 0x23}; // 两个数组元素高位不同跟控制后车灯有关
+unsigned char table2[8] = {0x03, 0x01, 0x09, 0x08, 0x0c, 0x04, 0x06, 0x02};
+
+// 写左半屏控制指令
+void WRComL(unsigned char _data)
+{
+    outportb(WR_COM_AD_L, _data);
+    while (inportb(RD_BUSY_AD) & 0x80) // 检查液晶显示是否处于忙状态
+    {
+        ;
+    }
+}
+
+// 写右半屏控制指令
+void WRComR(unsigned char _data)
+{
+    outportb(WR_COM_AD_R, _data);
+    while (inportb(RD_BUSY_AD) & 0x80) // 检查液晶显示是否处于忙状态
+    {
+        ;
+    }
+}
+
+// 写左半屏数据
+void WRDataL(unsigned char _data)
+{
+    outportb(WR_DATA_AD_L, _data);
+    while (inportb(RD_BUSY_AD) & 0x80) // 检查液晶显示是否处于忙状态
+    {
+        ;
+    }
+}
+
+// 写右半屏数据
+void WRDataR(unsigned char _data)
+{
+    outportb(WR_DATA_AD_R, _data);
+    while (inportb(RD_BUSY_AD) & 0x80) // 检查液晶显示是否处于忙状态
+    {
+        ;
+    }
+}
+
+// 显示左半屏数据，count-显示数据个数
+void DisplayL(unsigned char *pt, char count)
+{
+    while (count--)
+    {
+        WRDataL(*pt++); // 写左半屏数据
+    }
+}
+
+// 显示右半屏数据，count-显示数据个数
+void DisplayR(unsigned char *pt, char count)
+{
+    while (count--)
+    {
+        WRDataR(*pt++); // 写右半屏数据
+    }
+}
+
+// 设置左半屏起始显示行列地址,x-X起始行序数(0-7)，y-Y起始列序数(0-63)
+void SETXYL(unsigned char x, unsigned char y)
+{
+    WRComL(x + X); // 行地址=行序数+行基址
+    WRComL(y + Y); // 列地址=列序数+列基址
+}
+
+// 设置右半屏起始显示行列地址,x:X起始行序数(0-7)，y:Y起始列序数(0-63)
+void SETXYR(unsigned char x, unsigned char y)
+{
+    WRComR(x + X); // 行地址=行序数+行基址
+    WRComR(y + Y); // 列地址=列序数+列基址
+}
+
+//***************************************
+// 显示图形
+//***************************************
+// 显示左半屏一行图形,A-X起始行序数(0-7)，B-Y起始列地址序数(0-63)
+void LineDisL(unsigned char x, unsigned char y, unsigned char *pt)
+{
+    SETXYL(x, y);     // 设置起始显示行列
+    DisplayL(pt, 64); // 显示数据
+}
+
+// 显示右半屏一行图形,A-X起始行地址序数(0-7)，B-Y起始列地址序数(0-63)
+void LineDisR(unsigned char x, unsigned char y, unsigned char *pt)
+{
+    SETXYR(x, y);     // 设置起始显示行列
+    DisplayR(pt, 64); // 显示数据
+}
+
+//***************************************
+// 显示字体，显示一个数据要占用X行两行位置
+//***************************************
+// 右半屏显示一个字节/字：x-起始显示行序数X(0-7)；y-起始显示列序数Y(0-63)；pt-显示字数据首地址
+void ByteDisR(unsigned char x, unsigned char y, unsigned char *pt)
+{
+    SETXYR(x, y);        // 设置起始显示行列地址
+    DisplayR(pt, 8);     // 显示上半行数据
+    SETXYR(x + 1, y);    // 设置起始显示行列地址
+    DisplayR(pt + 8, 8); // 显示下半行数据
+}
+
+void WordDisR(unsigned char x, unsigned char y, unsigned char *pt)
+{
+    SETXYR(x, y);          // 设置起始显示行列地址
+    DisplayR(pt, 16);      // 显示上半行数据
+    SETXYR(x + 1, y);      // 设置起始显示行列地址
+    DisplayR(pt + 16, 16); // 显示下半行数据
+}
+
+// 左半屏显示一个字节/字：x-起始显示行序数X(0-7)；y-起始显示列序数Y(0-63)；pt-显示字数据首地址
+void ByteDisL(unsigned char x, unsigned char y, unsigned char *pt)
+{
+    SETXYL(x, y);        // 设置起始显示行列地址
+    DisplayL(pt, 8);     // 显示上半行数据
+    SETXYL(x + 1, y);    // 设置起始显示行列地址
+    DisplayL(pt + 8, 8); // 显示下半行数据
+}
+
+void WordDisL(unsigned char x, unsigned char y, unsigned char *pt)
+{
+    SETXYL(x, y);          // 设置起始显示行列地址
+    DisplayL(pt, 16);      // 显示上半行数据
+    SETXYL(x + 1, y);      // 设置起始显示行列地址
+    DisplayL(pt + 16, 16); // 显示下半行数据
+}
+// 清屏
+void LCDClear()
+{
+    // 清左半屏
+    unsigned char x, y;
+    char j;
+    x = 0;                  // 起始行，第0行
+    y = 0;                  // 起始列，第0列
+    for (x = 0; x < 8; x++) // 共8行
+    {
+        SETXYL(x, y); // 设置起始显示行列地址
+        j = 64;
+        while (j--)
+            WRDataL(0);
+    }
+    // 清右半屏
+    x = 0;                  // 起始行，第0行
+    y = 0;                  // 起始列，第0列
+    for (x = 0; x < 8; x++) // 共8行
+    {
+        SETXYR(x, y); // 设置起始显示行列地址
+        j = 64;
+        while (j--)
+            WRDataR(0);
+    }
+}
+
+// 液晶初始化
+void LCD_INIT()
+{
+    WRComL(0x3e);      // 初始化左半屏，关显示
+    WRComL(FirstLine); // 设置起始显示行，第0行
+    WRComR(0x3e);      // 初始化右半屏，关显示
+    WRComR(FirstLine); // 设置起始显示行，第0行
+    LCDClear();        // 清屏
+    WRComL(0x3f);      // 开显示
+    WRComR(0x3f);      // 开显示
+}
+
+unsigned char che[] = {0xFF, 0xFB, 0x7B, 0x3B, 0x5B, 0x63, 0x78, 0x7B, 0x0B, 0x7B, 0x7B, 0x7B, 0x7B, 0x7B, 0xFF, 0xFF,
+                       0xFB, 0xFB, 0xFB, 0xFB, 0xFB, 0xFB, 0xFB, 0xFB, 0x00, 0xFB, 0xFB, 0xFB, 0xFB, 0xFB, 0xFB, 0xFF};
+
+unsigned char su[] = {0xBF, 0xBD, 0x33, 0xFF, 0xFB, 0x1B, 0xDB, 0xDB, 0x00, 0xDB, 0xDB, 0xDB, 0x1B, 0xFB, 0xFF, 0xFF,
+                      0xBF, 0xDF, 0xE0, 0xDF, 0xB7, 0xB6, 0xBA, 0xBC, 0x80, 0xBE, 0xBC, 0xBA, 0xB2, 0xBF, 0xBF, 0xFF};
+
+unsigned char one[] = {0xFF, 0xEF, 0xEF, 0x07, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xDF, 0xDF, 0xC0, 0xDF, 0xDF, 0xFF, 0xFF};
+
+unsigned char two[] = {0xFF, 0x8F, 0xF7, 0xF7, 0xF7, 0x77, 0x8F, 0xFF, 0xFF, 0xCF, 0xD7, 0xDB, 0xDD, 0xDE, 0xCF, 0xFF};
+
+unsigned char three[] = {0xFF, 0xCF, 0xF7, 0x77, 0x77, 0xB7, 0xCF, 0xFF, 0xFF, 0xE7, 0xDF, 0xDF, 0xDF, 0xEE, 0xF1, 0xFF}; /*"3",0*/
+
+unsigned char zero[] = {0xFF, 0x1F, 0xEF, 0xF7, 0xF7, 0xEF, 0x1F, 0xFF, 0xFF, 0xF0, 0xEF, 0xDF, 0xDF, 0xEF, 0xF0, 0xFF}; /*"0",0*/
+
+unsigned char dao[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE};
+
+unsigned char four[] = {0x00, 0x00, 0x80, 0x40, 0x30, 0xF8, 0x00, 0x00, 0x00, 0x06, 0x05, 0x24, 0x24, 0x3F, 0x24, 0x24};
+
+unsigned char five[] = {0x00, 0xF8, 0x88, 0x88, 0x88, 0x08, 0x08, 0x00, 0x00, 0x19, 0x20, 0x20, 0x20, 0x11, 0x0E, 0x00}; /*"5",0*/
+
+unsigned char six[] = {0x00, 0xE0, 0x10, 0x88, 0x88, 0x90, 0x00, 0x00, 0x00, 0x0F, 0x11, 0x20, 0x20, 0x20, 0x1F, 0x00}; /*"6",0*/
+
+unsigned char seven[] = {0x00, 0x18, 0x08, 0x08, 0x88, 0x68, 0x18, 0x00, 0x00, 0x00, 0x00, 0x3E, 0x01, 0x00, 0x00, 0x00}; /*"7",0*/
+
+unsigned char eight[] = {0x00, 0x70, 0x88, 0x08, 0x08, 0x88, 0x70, 0x00, 0x00, 0x1C, 0x22, 0x21, 0x21, 0x22, 0x1C, 0x00}; /*"8",0*/
+
+unsigned char nine[] = {0x00, 0xF0, 0x08, 0x08, 0x08, 0x10, 0xE0, 0x00, 0x00, 0x01, 0x12, 0x22, 0x22, 0x11, 0x0F, 0x00}; /*"9",0*/
+
+unsigned char p[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00};
+
+unsigned char p1[]={0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+
+unsigned char dang[] =
+    {0x10, 0x10, 0xD0, 0xFF, 0x90, 0x10, 0x40, 0x42, 0x5C, 0x40, 0x7F, 0x40, 0x50, 0xCE, 0x00, 0x00,
+     0x04, 0x03, 0x00, 0xFF, 0x00, 0x01, 0x40, 0x44, 0x44, 0x44, 0x44, 0x44, 0x44, 0xFF, 0x00, 0x00};
+
+unsigned char wei[] = {
+    0x00, 0x80, 0x60, 0xF8, 0x07, 0x10, 0x90, 0x10, 0x11, 0x16, 0x10, 0x10, 0xD0, 0x10, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0xFF, 0x40, 0x40, 0x41, 0x5E, 0x40, 0x40, 0x70, 0x4E, 0x41, 0x40, 0x40, 0x00};
+unsigned char li[] = {
+	0x00, 0x00, 0xfe, 0x12, 0x12, 0x12, 0x12, 0xfe, 0x12, 0x12, 0x12, 0x12, 0xff, 0x02, 0x00, 0x00,
+	0x40, 0x48, 0x49, 0x49, 0x49, 0x49, 0x49, 0x7f, 0x49, 0x49, 0x49, 0x49, 0x4d, 0x68, 0x40, 0x00
+	};
+unsigned char cheng[] = {
+	0x24, 0x24, 0xa4, 0xfe, 0xa3, 0x22, 0x20, 0x7e, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7f, 0x02, 0x00,
+	0x08, 0x06, 0x01, 0xff, 0x00, 0x43, 0x41, 0x49, 0x49, 0x49, 0x7f, 0x49, 0x4d, 0x69, 0x41, 0x00
+	};
+
+void line0_1()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, one);
+}
+
+void line0_2()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, two);
+}
+
+void line0_3()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, three);
+}
+
+void line0_4()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, four);
+}
+
+void line0_5()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, five);
+}
+
+void line0_6()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, six);
+}
+
+void line0_7()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, seven);
+}
+
+void line0_8()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, eight);
+}
+
+void line0_9()
+{
+    ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, nine);
+}
+
+void line1_1()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, one);
+}
+
+void line1_2()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, two);
+}
+
+void line1_3()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, three);
+}
+
+void line1_4()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, four);
+}
+
+void line1_5()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, five);
+}
+
+void line1_6()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, six);
+}
+
+void line1_7()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, seven);
+}
+
+void line1_8()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, eight);
+}
+
+void line1_9()
+{
+    ByteDisR(3, 16, one);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, nine);
+}
+
+void line2_1()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, one);
+}
+
+void line2_2()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, two);
+}
+
+void line2_3()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, three);
+}
+
+void line2_4()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, four);
+}
+
+void line2_5()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, five);
+}
+
+void line2_6()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, six);
+}
+
+void line2_7()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, seven);
+}
+
+void line2_8()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, eight);
+}
+
+void line2_9()
+{
+    ByteDisR(3, 16, two);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, nine);
+}
+
+void line0_0(){
+	 ByteDisR(3, 16, zero);
+    ByteDisR(3, 32, p);
+    ByteDisR(3, 48, zero);
+}
+
+void print1_s(int num)
+{
+    if (num >= 0 && num <= 30)
+        line0_1();
+    else if (num > 30 && num <= 60)
+        line0_2();
+    else if (num > 60 && num <= 90)
+        line0_3();
+    else if (num > 90 && num <= 120)
+        line0_4();
+    else if (num > 120 && num <= 150)
+        line0_5();
+    else if (num > 150 && num <= 180)
+        line0_6();
+    else if (num > 180 && num <= 210)
+        line0_7();
+    else if (num > 210 && num <= 240)
+        line0_8();
+    else if (num > 240 && num <= 255)
+        line0_9();
+}
+
+void print2_s(int num)
+{
+    if (num >= 0 && num <= 30)
+        line1_1();
+    else if (num > 30 && num <= 60)
+        line1_2();
+    else if (num > 60 && num <= 90)
+        line1_3();
+    else if (num > 90 && num <= 120)
+        line1_4();
+    else if (num > 120 && num <= 150)
+        line1_5();
+    else if (num > 150 && num <= 180)
+        line1_6();
+    else if (num > 180 && num <= 210)
+        line1_7();
+    else if (num > 210 && num <= 240)
+        line1_8();
+    else if (num > 240 && num <= 255)
+        line1_9();
+}
+
+void print3_s(int num)
+{
+    if (num >= 0 && num <= 30)
+        line2_1();
+    else if (num > 30 && num <= 60)
+        line2_2();
+    else if (num > 60 && num <= 90)
+        line2_3();
+    else if (num > 90 && num <= 120)
+        line2_4();
+    else if (num > 120 && num <= 150)
+        line2_5();
+    else if (num > 150 && num <= 180)
+        line2_6();
+    else if (num > 180 && num <= 210)
+        line2_7();
+    else if (num > 210 && num <= 240)
+        line2_8();
+    else if (num > 240 && num <= 255)
+        line2_9();
+}
+
+// void outp(unsigned int addr, char data)
+
+// // Write a byte to the specified I/O port 向接口写入数据
+
+//  { __asm
+//     { mov dx, addr
+//       mov al, data
+//       out dx, al
+//     }
+//  }
+
+// char inp(unsigned int addr)
+
+// // Read a byte from the specified I/O port 从接口读出数据
+
+//  { char result;
+//    __asm
+//     { mov dx, addr
+//       in al, dx
+//       mov result, al
+//     }
+//    return result;
+//  }
+
+void print0(){
+//	 LCD_INIT();
+    WordDisL(3, 16, che);
+    WordDisl(3, 32, su);
+     WordDisL(1,16,dang);
+    WordDisL(1,32,wei);
+   // ByteDisR(1, 16, zero);
+    ByteDisR(3,16,zero);
+     ByteDisR(1,0,p1);
+    ByteDIsR(3,48,zero);
+}
+
+void print1()
+{
+   // LCD_INIT();
+    WordDisL(3, 16, che);
+    WordDisl(3, 32, su);
+     WordDisL(1,16,dang);
+    WordDisL(1,32,wei);
+     ByteDisR(1, 16, one);
+     ByteDisR(1,0,p1);
+    // ByteDisR(3, 32, dao);
+    // ByteDisR(3, 48, one);
+}
+
+void print2()
+{
+    // LCD_INIT();
+    WordDisL(3, 16, che);
+    WordDisl(3, 32, su);
+     WordDisL(1,16,dang);
+    WordDisL(1,32,wei);
+    ByteDisR(1,0,p1);
+     ByteDisR(1, 16, two);
+    // ByteDisR(3, 32, dao);
+    // ByteDisR(3, 48, two);
+}
+
+void print3()
+{
+    //LCD_INIT();
+    WordDisL(3, 16, che);
+    WordDisl(3, 32, su);
+     WordDisL(1,16,dang);
+     ByteDisR(1,0,p1);
+    WordDisL(1,32,wei);
+    ByteDisR(1, 16, three);
+    // ByteDisR(3, 32,dao);
+    // ByteDisR(3, 48, three);
+}
+
+void print4(){
+	//  LCD_INIT();
+    WordDisL(3, 16, che);
+    WordDisl(3, 32, su);
+     WordDisL(1,16,dang);
+    WordDisL(1,32,wei);
+    ByteDisR(1,0,dao);
+   ByteDisR(1, 16,one);
+	
+}
+
+
+void delay(int i) // 由i的大小来控制延时
+{
+    while (i--)
+    {
+    };
+}
+
+
+
+void main(void)
+{
+    unsigned char i, in, temp;
+    int v, tmp;
+
+//液晶屏初始化
+    LCD_INIT();
+    WordDisL(3, 16, che);
+    WordDisl(3, 32, su);
+    WordDisL(1,16,dang);
+    WordDisL(1,32,wei);
+    WordDisL(5, 16, li);
+    WordDisL(5, 32, cheng);
+    ByteDisR(5, 16, six);
+    ByteDisR(5, 32, six);
+    ByteDisR(5, 48, six);
+
+    // print0();
+    ByteDisR(3, 16, zero);
+
+    // 初始化8253计数器工作命令
+    outportb(TCONTRO, 0x16); // 计数器0，只写计算值低8位，方式3，二进制计数，写工作方式
+
+    outportb(TCON0, 100); // 输入1000HZ，输出1HZ，写初值
+
+    // 初始化8255并行接口工作命令
+    outportb(IOCON, 0x90); // A口作为输入B、C口作为输出
+
+    outportb(IOB, 0x00); // 初始化PB4口为高电压，防止后车灯闪烁
+
+    temp = 0; // 记录AD转换器输出的结果
+    i = 0;    // 记录从A口读入的数据
+
+    while (1)
+    {
+
+        i = inportb(IOA); // 持续从A口读入当前挡位数据
+        
+        if(i<128)
+        {
+        	outportb(IOC,0x7f);
+        	delay(2000);
+        continue;
+}
+        // 挡位判断逻辑
+
+        //while  ((~i)&0x80) /* 是否打开启停开关*/
+        //{
+            if (i & 0x1f)  //led灯123、倒车、刹车灯可亮
+            {
+                outportb(IOC, i);  
+            }
+
+            if (i == 0xfe)
+            { // 1档      1111_1110
+
+                v = 15000;
+                print1();
+
+                while (1)
+                {
+                    // 初始化AD0809工作命令
+                    outportb(AD0809, 0);  // 写入0
+                    in = inportb(AD0809); // 读出转换后数据
+                    print1_s(in);
+                    //	outportb(IOC,in);
+                    outportb(OUT373, in); // 数据存入锁存器
+                                          //		temp = ~in; // 取反
+
+                    // temp = in * 200; // 等比例缩小到一定范围防止大于V，产生负数
+
+                    for (tmp = 0; tmp < 8; tmp++)
+                    {
+
+                        outportb(IOB, table1[tmp]); // 向B口写数据 控制步进电机
+                        outportb(IOC, i);           // 向C口写数据 控制数码管
+
+                        i = inportb(IOA); // 再次读A口数据，即监听是否按下其他档位
+
+                        if (i == 0xff || i == 0xfd || i == 0xf7 || i == 0xfb  )
+                            break;
+
+                        delay(v - in * 30); // 延时
+                    }
+
+                    if (i == 0xff || i == 0xfd || i == 0xf7 || i == 0xfb  )
+                        break;
+                if(~i&0x10){
+                     line0_0();
+                break;
+                }
+                }
+            }
+
+            if (i == 0xfd)
+            { // 2档       1111_1101
+                v = 10000;
+                print2();
+                while (1)
+                {
+                    outportb(AD0809, 0);
+                    in = inportb(AD0809);
+                    print2_s(in);
+                    outportb(OUT373, in);
+                    temp = 0;
+                    temp = ~in;
+                    temp = temp * 200;
+                    for (tmp = 0; tmp < 8; tmp++)
+                    {
+                        outportb(IOB, table1[tmp]);
+                        outportb(IOC, i);
+                        i = inportb(IOA);
+                        if (i == 0xff || i == 0xfe || i == 0xf7    )
+                            break;
+                        delay(v - in * 30);
+                    }
+                    if (i == 0xff || i == 0xfe || i == 0xf7  )
+                        break;
+                        if(~i&0x10){
+                     line0_0();
+                 break;
+                 }
+                }
+            }
+
+            if (i == 0xfb)
+            { // 3档        1111_1011
+                v = 5000;
+                print3();
+                while (1)
+                {
+                    outportb(AD0809, 0);
+                    in = inportb(AD0809);
+                    print3_s(in);
+                    outportb(OUT373, in);
+                    for (tmp = 0; tmp < 8; tmp++)
+                    {
+                        outportb(IOB, table1[tmp]);
+                        outportb(IOC, i);
+                        i = inportb(IOA);
+                        if (i == 0xff || i == 0xfe || i == 0xf7 || i == 0xfd )
+                            break;
+                        delay(v - in * 15);
+                    }
+                    if (i == 0xff || i == 0xfe || i == 0xf7 || i == 0xfd  )
+                        break;
+      				if(~i&0x10){
+                     line0_0(); 
+                 	break;
+                 }               }
+            }
+
+            if (i == 0xf7)
+            { // 倒车    1111_0111
+
+                v = 8000;
+                print4();
+                while (1)
+                {
+                    outportb(AD0809, 0);
+                    in = inportb(AD0809);
+                    print1_s(in);
+                    outportb(OUT373, in);
+                    temp = 0;
+                    temp = ~in;
+                    temp = temp * 20;
+                    for (tmp = 0; tmp < 8; tmp++)
+                    {
+                        outportb(IOB, table2[tmp]);
+                        outportb(IOC, i);
+                        i = inportb(IOA);
+                        if (i == 0xff || i == 0xfe || i == 0xfb || i == 0xfd )
+                            break;
+                        delay(v - temp);
+                    }
+                    if (i == 0xff || i == 0xfe || i == 0xfb || i == 0xfd )
+                        break;
+                     if(~i&0x10)
+                     {line0_0();
+                 		break;
+                 }
+                        
+                }
+            }
+            if (i == 0xef || i == 0xff)
+            { // 刹车   1111_1111
+                print0();
+                ByteDisR(1,16,zero);
+                outportb(IOB, 0x30);
+                outportb(IOC, i);
+                delay(1000);
+            }
+            print0();
+            //	if (i == 0xff) {
+        //}
+        //outportb(IOC,0x0);  //led灯全灭
+        //	break;}
+    }
+}
+
+

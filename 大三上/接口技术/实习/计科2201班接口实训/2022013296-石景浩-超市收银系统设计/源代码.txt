@@ -1,0 +1,389 @@
+下位机的程序如下：
+#include <conio.h>     //kbhit();
+#include <stdio.h>     //printf();
+#include <dos.h>       //delay();
+#include <stdlib.h>    //exit(0);
+
+#define data51 0x308    //8251A数据口
+#define ctrl51 0x309	   //8251A命令/状态口
+#define ctrl55 0x303    //8255命令口
+#define timer2 0x306    //8253的2号计数器端口
+#define timctl 0x307    //8253命令口
+#define factor 16	   //波特率因子16
+
+unsigned long int clk = 1193182;//8251输入时钟频率（十六进制表示）
+int tc_table[8]={
+	110,	// 0=110bps
+	150,    // 1=150b/s
+	300,    // 2=300b/s
+	600,    // 3=600b/s
+	1200,     // 4=1200b/s
+	2400,     // 5=2400b/s
+	4800,     // 6=4800b/s
+	9600      // 1=9600b/s
+};
+
+const unsigned long CLK = 1193180; // 声明时钟频率
+const unsigned char INTR = 0X1C;   // 声明中断号
+
+short int  *pFreq;      // 声明音频指针
+short int  *pTimeDelay; // 声明延时指针
+
+short int nFreq[] = {
+    //声明歌曲“两个老虎”的音乐频率 
+    262,294,330,262,
+    262,294,330,262,
+    330,349,392,
+    330,349,392,
+    392,440,392,349,330,262,
+    392,440,392,349,330,262,
+    294,196,262,
+    294,196,262,
+    0
+};
+short int nTimeDelay[] = {
+    //声明歌曲“两个老虎”的音乐延时 
+    8,8,8,8,
+    8,8,8,8,
+    8,8,16,
+    8,8,16,
+    4,4,4,4,8,8,
+    4,4,4,4,8,8,
+    8,8,16,
+    8,8,16   
+};
+
+void  Playing(void)
+{     outportb( 0x303, 0x80); // 初始化8255
+     outportb( 0x303, 0x0c); // 置pc6=0 禁止8253通道2的gate引脚
+     outportb( 0x303, 0x00); // 置pc0=0 禁止7408
+     outportb( 0x307, 0xb6); // 初始化8253
+
+     pFreq      = nFreq;      // 取歌曲的第一个音频
+     pTimeDelay = nTimeDelay; // 取歌曲的第一个时延
+
+     while (*pFreq&&!kbhit()) 
+	 {
+	   outportb( 0x306, (unsigned char)(CLK / *pFreq % 256)); 
+	   // 先送低字节
+	   outportb( 0x306, (unsigned char)(CLK / *pFreq / 256)); 
+// 再送高字节
+       // 以上置8253通道2 的计数初值
+
+	   outportb( 0x303, 0x01); 
+	   outportb( 0x303, 0x0d); // 开扬声器
+
+	   delay(*pTimeDelay*30); //等待延时到
+
+	   outportb( 0x303, 0x0c);
+	   outportb( 0x303, 0x00); // 关闭扬声器
+
+	   pFreq++;      // 获取下一个音频
+	   pTimeDelay++; // 获取下一个延时
+     } // 歌曲结束或按了任意键
+
+    outportb( 0x303, 0x0c);
+    outportb( 0x303, 0x00);   // 再次关闭扬声器
+ 
+}
+
+void int51();           //初始化8251a
+void set_bps(int bps);		   //8253-5记数初值计算与装入
+
+void main()
+{
+	int getvalue=3;
+	int temp=-1;
+	int sletter,rletter,status,s;
+   int c55;
+
+	temp = getvalue - '0';
+	int51();
+	printf("\n input commodity number\n");	
+   outportb(0x303,0x8a);
+for(;;){
+ if(kbhit())  getch();
+ c55=inportb(0x302);
+  if(!(c55&0x20)) {
+	for(;;)//判断是否Esc键
+	{  
+		if (kbhit())
+			{//若无键按下，则转接收  //这里是输出
+			if((sletter=getche())==0x1b)//是ESC？是，则退出，并返回DOS
+				{
+					outport(ctrl55,0x0c);//关闭8253
+					return;
+				}
+				else
+				{
+				status=inportb(ctrl51);//获取8253 TXRDY 状态
+				if((status&0x01)!=0)//已准备好，则将键入的字符发送出去
+					{
+						outportb(data51,sletter);
+            printf("\t");
+					}
+				}
+			}
+		else
+			{  //接收
+status=inportb(ctrl51);//已准备好，即有数据传送过来，则接收1个字符
+				if((status&0x02)!=0) 
+				{
+					rletter=inportb(data51);
+           	if(rletter=='z') Playing();
+				 else printf("%c",rletter);
+				} 
+			}
+	}
+ }
+}}
+
+void int51()
+{
+	outportb(ctrl51,0x00);
+	delay(100);
+	outportb(ctrl51,0x40);//8251复位
+	delay(100);
+	outportb(ctrl51,0x4e);//8251A方式命令
+	delay(100);
+	outportb(ctrl51,0x27);//8251A工作命令
+}
+
+void set_bps(int bps)
+{
+	int i,sendhigh,sendlow;
+	i=clk/bps;
+	i=i/factor;//计算计数初值
+	sendhigh = (i>>8)&0x00ff;
+	sendlow  = i & 0x00ff;
+	outportb(timctl,0xb6);
+	outportb(timer2,sendlow);//装计数初值低字节
+	outportb(timer2,sendhigh);//装计数初值高字节
+}
+
+上位机的源程序如下：
+#include <conio.h>     //kbhit();
+#include <stdio.h>     //printf();
+#include <dos.h>       //delay();
+
+#define data51 0x308    //8251A数据口
+#define ctrl51 0x309	   //8251A命令/状态口
+#define ctrl55 0x303    //8255命令口
+#define timer2 0x306    //8253的2号计数器端口
+#define timctl 0x307    //8253命令口
+#define factor 16	   //波特率因子16
+
+unsigned long int clk = 1193182;//8251输入时钟频率（十六进制表示）
+int tc_table[8]={
+	110,	// 0=110bps
+	150,    // 1=150b/s
+	300,    // 2=300b/s
+	600,    // 3=600b/s
+	1200,     // 4=1200b/s
+	2400,     // 5=2400b/s
+	4800,     // 6=4800b/s
+	9600      // 1=9600b/s
+};
+
+char trans[3];
+
+struct goods
+{ int num;
+  char name[20];
+  char  price;}a1[3]={{1,"book",8},{2,"pen",9},{3,"food",5} };
+
+void numbertostring(int num, char* p)
+{
+	int dec=num/10;
+	p[0]=dec+48;
+	p[1]=(num-dec*10)+48;
+	p[2]='\0';
+}
+
+int stringtonum(char *p)
+{
+	int all;
+	all=(p[0]-48)*10+(p[1]-48);
+   return all;
+}
+
+void int51();           //初始化8251a
+void set_bps(int bps);		  //8253-5记数初值计算与装入
+int sletter,status,sum=0;
+
+void out1(){   //接收到‘1’时
+  char *p;
+  int i,digit;
+  char price1;
+  p=a1[0].name;
+  price1=a1[0].price;
+  for (i=0;i<10;i++){
+     sletter=*(p+i);
+     status=inportb(ctrl51);
+while((status&0x01)==0) status=inportb(ctrl51);
+//已准备好，则将键入的字符发送出去
+					{
+						outportb(data51,sletter);
+					}
+}
+    status=inportb(ctrl51);
+	 while((status&0x01)==0) status=inportb(ctrl51); 
+    outportb(data51,'\t');
+     status=inportb(ctrl51);
+    	while((status&0x01)==0) status=inportb(ctrl51);
+     outportb(data51,price1+48);
+         status=inportb(ctrl51);
+	 while((status&0x01)==0) status=inportb(ctrl51); 
+    outportb(data51,'\n'); 
+    digit=price1;
+    sum=sum+digit;
+ }
+
+void out2(){
+  char *p;
+  int i,digit;
+  char price1;
+  p=a1[1].name;
+  price1=a1[1].price;
+  for (i=0;i<10;i++){
+     sletter=*(p+i);
+     status=inportb(ctrl51);
+    	while((status&0x01)==0) status=inportb(ctrl51);
+					{
+						outportb(data51,sletter);
+					}
+}
+    status=inportb(ctrl51);
+	 while((status&0x01)==0) status=inportb(ctrl51); 
+    outportb(data51,'\t');
+     status=inportb(ctrl51);
+    	while((status&0x01)==0) status=inportb(ctrl51);
+     outportb(data51,price1+48);
+    status=inportb(ctrl51);
+	 while((status&0x01)==0) status=inportb(ctrl51); 
+    outportb(data51,'\n');
+    digit=price1;
+    sum=sum+digit;
+  }
+
+void out3(){
+  char *p;
+  int i,digit;
+  char price1;
+  p=a1[2].name;
+  price1=a1[2].price;
+  for (i=0;i<10;i++){
+     sletter=*(p+i);
+     status=inportb(ctrl51);
+    	while((status&0x01)==0) status=inportb(ctrl51);
+					{
+						outportb(data51,sletter);
+					}
+}
+    status=inportb(ctrl51);
+	 while((status&0x01)==0) status=inportb(ctrl51); 
+    outportb(data51,'\t');
+     status=inportb(ctrl51);
+    	while((status&0x01)==0) status=inportb(ctrl51);
+     outportb(data51,price1+48);
+    status=inportb(ctrl51);
+	 while((status&0x01)==0) status=inportb(ctrl51); 
+    outportb(data51,'\n');
+    digit=price1;
+    sum=sum+digit;
+     }
+
+void totle()  //接收到‘y’时，统计总价
+{  
+	numbertostring(sum, trans);
+   status=inportb(ctrl51);
+	 while((status&0x01)==0) 
+   status=inportb(ctrl51); 
+	 outportb(data51,trans[0]);
+
+   status=inportb(ctrl51);
+	 while((status&0x01)==0) 
+    status=inportb(ctrl51); 
+    outportb(data51,trans[1]);
+
+   status=inportb(ctrl51);
+	 while((status&0x01)==0) 
+    status=inportb(ctrl51); 
+    outportb(data51,'\n');
+   sum=0;
+}
+
+void main()
+{
+	int getvalue=3;
+	int temp=-1;
+	int rletter;
+	for(;;)
+	{
+		clrscr();
+		break;
+	}
+	temp = getvalue - '0';
+	set_bps(tc_table[temp]);
+	int51();
+	printf("\n waitting input \n");
+	outportb(0x303,0x80);//置PC6=1，打开8253-5的GATE2，开始输出方波
+	outportb(0x303,0x0d);
+	for(;;)//判断是否Esc键
+	{
+		if (kbhit())
+			{//有键按下
+			if((sletter=getche())==0x1b)//是ESC？是，则退出，并返回DOS
+				{
+					outport(ctrl55,0x0c);//关闭8253
+					return;
+				}
+				else
+				{
+					status=inportb(ctrl51);//获取8253 TXRDY 状态
+			if((status&0x01)!=0)//已准备好，则将键入的字符发送出去
+					{
+						outportb(data51,sletter);
+					}
+				}
+			}
+		else
+			{  //接收
+status=inportb(ctrl51);//已准备好，即有数据传送过来，则接收1个字符
+				if((status&0x02)!=0)
+				{
+					rletter=inportb(data51);
+					printf("%c",rletter);
+              switch(rletter){
+                 case '1': out1();printf("\n");break;
+                 case '2': out2();printf("\n");break;
+                 case '3': out3();printf("\n");break;
+                 case 'y': totle();printf("\n"); break;
+                }
+				} 
+			}
+	}
+}
+
+void int51()
+{
+	outportb(ctrl51,0x00);
+	delay(100);
+	outportb(ctrl51,0x40);//8251复位
+	delay(100);
+	outportb(ctrl51,0x4e);//8251A方式命令
+	delay(100);
+	outportb(ctrl51,0x27);//8251A工作命令
+}
+
+void set_bps(int bps)
+{
+	int i,sendhigh,sendlow;
+	i=clk/bps;
+	i=i/factor;//计算计数初值
+	sendhigh = (i>>8)&0x00ff;
+	sendlow  = i & 0x00ff;
+	outportb(timctl,0xb6);
+	outportb(timer2,sendlow);//装计数初值低字节
+	outportb(timer2,sendhigh);//装计数初值高字节
+}
