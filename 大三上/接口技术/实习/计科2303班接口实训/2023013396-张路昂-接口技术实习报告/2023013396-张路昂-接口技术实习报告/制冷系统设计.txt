@@ -1,0 +1,437 @@
+#include <stdio.h>
+#include <stdlib.h>
+#define u8 unsigned char
+#define u16 unsigned int
+
+// 端口地址定义
+#define PA_8255 0x270
+#define PC_8255 0x272
+#define Con_8255 0x273
+#define IO8259_0 0x250
+#define IO8259_1 0x251
+#define Con_8253 0x263
+#define T0_8253 0x260
+#define T1_ADDR 0x261
+
+// 8250串口端口定义
+#define RHR 0x240      // 接收数据缓冲区
+#define THR 0x240      // 发送数据缓冲区
+#define IER 0x241      // 中断控制寄存器
+#define FCR 0x242      // 控制寄存器
+#define ISR 0x242      // 中断状态寄存器
+#define LCR 0x243      // 串行口控制寄存器
+#define MCR 0x244      // 控制寄存器
+#define LSR 0x245      // 串行口状态寄存器
+#define DLL 0x240      // 波特率除数锁存器低位
+#define DLM 0x241      // 波特率除数锁存器高位
+
+// 外部函数声明
+extern void cDisplay8A(u8* pBuffer);
+extern void outportb(unsigned int, char);
+extern char inportb(unsigned int);
+extern void enable(void);
+extern void disable(void);
+extern void setvect(int, void interrupt(*isr)(void));
+extern void interrupt(far *getvect(int __interruptno))(void);
+
+// 全局变量定义
+u16 temp;
+u8 buffer1[8] = {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10};
+u8 StepControl;
+u8 buffer[8];
+u8 SpeedNo;
+u8 StepDelay;
+u8 StartStepDelay;
+u8 StartStepDelay1;
+u16 StepCount;
+u8 bClockwise;
+u8 bNeedDisplay;
+u8 voiceflag = 0;
+
+// 8250初始化：配置串口参数
+void init8250() {
+    outportb(ISR, 0x6);
+    outportb(LCR, 0x83);  // 允许访问波特率因子寄存器
+    outportb(DLL, 40);    // 波特率4800bps
+    outportb(DLM, 0x0);
+    outportb(LCR, 0x1b);  // 8数据位，1停止位，偶校验
+}
+
+// 8255初始化：方式0，PA、PB、PC均为输出
+void Init8255() {
+    outportb(Con_8255, 0x80);
+    outportb(PC_8255, 0xff);
+}
+
+// 8253初始化：计数器0模式2，BCD码计数
+void Init8253() {
+    outportb(Con_8253, 0x35);
+    outportb(T0_8253, 0x10);
+    outportb(T0_8253, 0x02);
+}
+
+// 8259初始化：配置中断向量
+void Init8259() {
+    outportb(IO8259_0, 0x13);
+    outportb(IO8259_1, 0x8);
+    outportb(IO8259_1, 0x9);
+    outportb(IO8259_1, 0xfe);
+}
+
+// DS18B20复位初始化子程序
+int init_18b20() {
+    u16 i;
+    // 主机发出501us复位低脉冲
+    outportb(Con_8255, 0x80);
+    i = 68;
+    while (--i) {;}
+    outportb(Con_8255, 0x89);  // PC输入状态
+    i = 15;
+    while (i--) {
+        if ((inportb(PC_8255) & 0x1) == 0) {
+            i = 68;
+            while (--i) {;}  // DS18B20存在
+            return 1;
+        }
+    }
+    return 0;  // DS18B20不存在
+}
+
+// DS18B20写操作
+void write_18b20(u8 data) {
+    u16 j;
+    u8 i = 0x1;
+    u8 count = 8;
+    while (count--) {
+        outportb(Con_8255, 0x80);  // 0->PC0
+        asm nop;
+        asm nop;
+        if (data & i) {
+            outportb(Con_8255, 0x01);  // 写1
+        } else {
+            outportb(Con_8255, 0x80);  // 写0
+        }
+        i <<= 1;
+        outportb(Con_8255, 0x01);  // 恢复高电平
+    }
+}
+
+// DS18B20读操作
+u8 read_18b20() {
+    u8 count = 8;
+    u8 result = 0;
+    u8 BL = 0;
+    disable();
+    while (count--) {
+        // 拉低总线
+        outportb(Con_8255, 0x80);
+        // 释放总线，准备读取
+        outportb(Con_8255, 0x89);
+        asm nop;
+        asm nop;
+        asm nop;
+        asm nop;
+        asm nop;
+        // 读取数据
+        BL = inportb(PC_8255) & 0x01;
+        result = (result >> 1) | (BL << 7);
+        // 恢复高电平
+        outportb(Con_8255, 0x01);
+    }
+    enable();
+    return result;
+}
+
+// 启动DS18B20温度转换
+int START_Temperature() {
+    if (init_18b20()) {
+        write_18b20(0xcc);  // 跳过ROM匹配
+        write_18b20(0x44);  // 温度转换命令
+        return 1;
+    }
+    return 0;
+}
+
+// 读取DS18B20温度值
+u16 RD_Temperature() {
+    u16 temp;
+    init_18b20();
+    write_18b20(0xcc);  // 跳过ROM匹配
+    write_18b20(0xbe);  // 读温度命令
+    temp = read_18b20();
+    temp += (read_18b20() << 8);
+    return temp;
+}
+
+// 温度显示转换
+void dis_bcd(int temp) {
+    u8 i, j;
+    u8 temp1[16] = {0x0, 0x1, 0x1, 0x2, 0x2, 0x3, 0x4, 0x4, 0x5, 0x5, 0x6, 0x7, 0x7, 0x8, 0x9, 0x9};
+    for (i = 0; i < 8; i++)
+        buffer1[i] = 0x10;  // 10H表示不显示
+    temp <<= 4;
+    if (temp < 0) {
+        buffer1[3] = 0x11;  // 负号
+        temp = -temp;
+    }
+    i = (temp >> 8);  // 整数部分
+    j = i / 10;       // 十位
+    i = i % 10;       // 个位
+    if (j != 0)
+        buffer1[2] = j;
+    else
+        buffer1[2] = buffer1[3];
+    buffer1[3] = 0x10;
+    buffer1[1] = (i | 0x80);
+    buffer1[0] = temp1[(temp & 0xff) >> 4];  // 小数位
+}
+
+// 声光报警启动
+void voice() {
+    outportb(Con_8253, 0x35);  // 计数器T0模式2，BCD码计数
+    outportb(T0_8253, 0);
+    outportb(T0_8253, 0x10);   // CLK0/1000
+    outportb(Con_8253, 0x77);  // 计数器T1模式3，BCD码计数
+    outportb(T1_ADDR, 0);
+    outportb(T1_ADDR, 0x10);   // CLK1/1000
+}
+
+// 声光报警关闭
+void voice_off() {
+    outportb(Con_8253, 0x77);  // 计数器T1模式3
+    outportb(T1_ADDR, 0x00);    // 计数值清零
+}
+
+// 发送字节数据
+int SendByte(u8 sdata) {
+    int j = 1000;
+    while ((inportb(LSR) & 0x20) == 0) {
+        if (j-- == 0)
+            return 0;
+    }
+    outportb(THR, sdata);
+    return 1;
+}
+
+// 发送16位数据
+int SendWord(u16 sdata) {
+    if (SendByte((u8)(sdata & 0xFF)) == 0)
+        return 0;
+    if (SendByte((u8)((sdata >> 8) & 0xFF)) == 0)
+        return 0;
+    return 1;
+}
+
+// 中断服务程序：控制步进电机
+void interrupt TIMER0(void) {
+    StartStepDelay -= 1;
+    if (StartStepDelay)
+        goto exit;
+    if (StepDelay != StartStepDelay1)
+        StartStepDelay1--;
+    StartStepDelay = StartStepDelay1;
+    outportb(PC_8255, StepControl);
+    if (bClockwise)
+        StepControl = (StepControl << 1) | (StepControl >> 7);
+    else
+        StepControl = (StepControl >> 1) | (StepControl << 7);
+    if (StepCount) {
+        bNeedDisplay = 1;
+        StepCount--;
+        // 步数减1处理（简化）
+        u8 count = 4;
+        u8* pBuffer = buffer;
+        while (count--) {
+            if (*pBuffer != 0) {
+                (*pBuffer)--;
+                break;
+            } else {
+                *pBuffer = 9;
+                pBuffer++;
+            }
+        }
+        if (StepCount == 0)
+            disable();
+    }
+exit:
+    outportb(IO8259_0, 0x20);  // 发送EOI信号
+}
+
+// 启动制冷动作
+void Exec() {
+    u8 StepDelayTab[] = {250, 125, 83, 62, 50, 42, 36, 32, 28, 25, 22, 21};
+    // 简化步数计算
+    StepCount = 100;
+    StepDelay = StepDelayTab[SpeedNo];
+    if (StepDelay < 50)
+        StartStepDelay = 50;
+    else
+        StartStepDelay = StepDelay;
+    StartStepDelay1 = StartStepDelay;
+    enable();  // 开中断
+}
+
+// 主函数
+void main() {
+    u16 temp;
+    bClockwise = 1;
+    StepControl = 0x33;
+    bNeedDisplay = 0;
+    SpeedNo = 3;
+    // 初始化硬件
+    Init8255();
+    Init8253();
+    init8250();
+    Init8259();
+    setvect(8, TIMER0);  // 绑定中断向量
+    // 初始化显示缓冲区
+    buffer[0] = 5;
+    buffer[1] = 0;
+    buffer[2] = 0;
+    buffer[3] = 0;
+    buffer[4] = 0x10;
+    buffer[5] = SpeedNo;
+    buffer[6] = 0x10;
+    buffer[7] = 0;
+    while (1) {
+        if (START_Temperature()) {
+            // 延时等待转换完成
+            u16 i = 100;
+            do {
+                cDisplay8A(buffer1);
+            } while (--i);
+            temp = RD_Temperature();
+            SendWord(temp);  // 发送至上位机
+            dis_bcd(temp);   // 显示温度
+            // 温度判断与控制
+            if (temp > 330) {
+                voice();
+                voiceflag = 1;
+            }
+            if (temp < 330 && voiceflag == 1) {
+                voiceflag = 0;
+                outportb(Con_8253, 0x50);
+                outportb(T1_ADDR, 0x01);
+            }
+            if (temp > 400) {
+                Exec();
+                // 延时1秒
+                u16 j = 1000;
+                while (j--) {
+                    for (u16 k = 0; k < 1000; k++);
+                }
+                disable();
+            } else {
+                disable();
+            }
+        }
+    }
+}
+上位机监测代码
+
+# -*- coding: utf-8 -*-
+import serial
+import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
+import queue
+import numpy as np
+
+# 串口参数配置
+SERIAL_PORT = 'COM1'  # 根据实际串口修改
+BAUD_RATE = 4800
+PARITY = serial.PARITY_EVEN
+STOPBITS = serial.STOPBITS_ONE
+BYTESIZE = serial.EIGHTBITS
+
+# 初始化串口
+try:
+    ser = serial.Serial(
+        port=SERIAL_PORT,
+        baudrate=BAUD_RATE,
+        parity=PARITY,
+        stopbits=STOPBITS,
+        bytesize=BYTESIZE,
+        timeout=1
+    )
+    print(f"串口 {SERIAL_PORT} 打开成功")
+except Exception as e:
+    print(f"无法打开串口: {e}")
+    exit()
+
+# 数据队列
+data_queue = queue.Queue(maxsize=100)
+
+# 读取串口数据
+def read_serial_data():
+    try:
+        if ser.in_waiting >= 2:
+            low_byte = ser.read(1)
+            high_byte = ser.read(1)
+            combined_value = int.from_bytes(low_byte + high_byte, byteorder='little')
+            processed_value = combined_value * 0.0625  # 转换为实际温度
+            if processed_value > 80:
+                return
+            print(f"当前温度: {processed_value:.2f}℃")
+            if data_queue.full():
+                data_queue.get()
+            data_queue.put(processed_value)
+    except Exception as e:
+        print(f"读取串口数据时出错: {e}")
+
+# 初始化图表
+fig, ax = plt.subplots()
+plt.rcParams['font.sans-serif'] = ['SimHei']
+plt.rcParams['axes.unicode_minus'] = False
+ax.set_title("制冷系统实时温度监控曲线")
+ax.set_xlabel("时间 (帧)")
+ax.set_ylabel("温度 (℃)")
+line, = ax.plot([], [], lw=2, antialiased=True)
+data = []
+stats_text_obj = None
+
+# 更新图表数据
+def update(frame):
+    global stats_text_obj
+    read_serial_data()
+    while not data_queue.empty():
+        data.append(data_queue.get())
+    # 保留最近100个数据点
+    if len(data) > 100:
+        data[:] = data[-100:]
+    line.set_data(range(len(data)), data)
+    ax.relim()
+    ax.autoscale_view()
+    # 计算统计信息
+    if data:
+        current_value = data[-1]
+        max_value = np.max(data)
+        min_value = np.min(data)
+        mean_value = np.mean(data)
+        median_value = np.median(data)
+        stats_text = (
+            f"当前值: {current_value:.2f}℃\n"
+            f"最高值: {max_value:.2f}℃\n"
+            f"最低值: {min_value:.2f}℃\n"
+            f"平均值: {mean_value:.2f}℃\n"
+            f"中位数: {median_value:.2f}℃"
+        )
+        if stats_text_obj is None:
+            stats_text_obj = ax.text(0.95, 0.95, stats_text, transform=ax.transAxes,
+                                    ha="right", va="top", fontsize=10, bbox=dict(facecolor='white', alpha=0.7))
+        else:
+            stats_text_obj.set_text(stats_text)
+    return line,
+
+# 启动动画
+ani = FuncAnimation(fig, update, interval=100)
+try:
+    plt.show()
+except KeyboardInterrupt:
+    print("程序结束")
+finally:
+    if ser.is_open:
+        ser.close()
+        print("串口已关闭")
+
+
+

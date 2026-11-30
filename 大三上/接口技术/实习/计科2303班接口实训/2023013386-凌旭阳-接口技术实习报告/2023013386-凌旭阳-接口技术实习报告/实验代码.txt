@@ -1,0 +1,572 @@
+main.c（主函数代码）
+#include "hardware.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+    u16 temp;
+    
+    // 初始化硬件
+    Init8255();             // 初始化8255并行接口
+    Init8253();             // 初始化8253定时器   // voice_off();
+    init8250();             // 初始化8250串口
+    Init8259();             // 初始化8259中断控制器   //voice_off();
+    
+    // 初始化步进电机控制参数
+    bClockwise = 1;         // 顺时针方向
+    StepControl = 0x33;     // 步进电机初始控制值
+    bNeedDisplay = 0;       // 不需要显示更新
+    SpeedNo = 3;            // 默认速度级别
+    voiceflag =1;          // 蜂鸣器关闭标志
+    
+    // 设置中断向量
+    setvect(8, TIMER0);     // 设置定时器0中断处理程序
+    
+    // 初始化显示缓冲区
+    buffer[0] = 5;          // 显示步数：0005
+    buffer[1] = 0;
+    buffer[2] = 0;
+    buffer[3] = 0;
+    buffer[4] = 0x10;       // 不显示
+    buffer[5] = SpeedNo;    // 显示当前速度级别
+    buffer[6] = 0x10;       // 不显示
+    buffer[7] = 0;          // 方向指示
+    
+    // 主循环
+    while(1)
+    {
+        if (START_Temperature())
+        {
+            // 延时并读取温度
+            DelayTime();
+            temp = RD_Temperature();
+            
+            // 发送温度数据到串口
+            SendWord(temp);
+            
+            // 转换并显示温度
+            dis_bcd(temp);
+            
+       
+            
+            if(temp >=320)
+            {
+                voice();
+                voiceflag = 1;     // 设置蜂鸣器标志
+            }
+            
+            if((temp < 320) && (voiceflag == 1))
+            {
+            	voice_off();
+                voiceflag = 0;     // 清除蜂鸣器标志
+        
+            }
+            
+            // 条件3：温度超过25°C (400/16=25) - 启动步进电机
+            if (temp > 352)
+            { 
+                Exec();           // 执行步进电机转动
+                DelayTime();      // 延时
+                disable();        // 关闭中断
+            } 
+            else 
+            {
+            	Exec();           // 执行步进电机转动
+                DelayTime();      // 延时
+                disable();        // 关闭中断
+                disable();        // 温度正常，关闭中断
+            }
+        }
+    }    
+}
+
+ds18b20.c（温度测控器件驱动代码）
+ #include "hardware.h"
+
+// DS18B20驱动函数
+int init_18b20(void)
+{
+    u16 i;
+    W_L();
+    i = 68;
+    while(--i) {;}
+    
+    outportb(Con_8255, 0x89);
+    
+    i = 15;
+    while(i--)
+    {
+        if((inportb(PC_8255) & 0x1) == 0)
+        {
+            i = 68;
+            while(--i) {;}
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void write_18b20(u8 data)
+{
+    u8 i = 0x1;
+    u8 count = 8;
+    
+    while(count--)
+    {
+        asm mov dx, Con_8255
+        asm mov al, 0x80
+        asm out dx, al
+        asm nop
+        asm nop
+        
+        if(data & i)
+        {
+            asm mov dx, Con_8255
+            asm mov al, 0x01
+            asm out dx, al
+        }
+        else
+        {
+            asm mov dx, Con_8255
+            asm mov al, 0x80
+            asm out dx, al
+        }
+        
+        i <<= 1;
+        W_H();
+    }
+}
+
+u8 read_18b20(void)
+{
+    u8 count = 8;
+    u8 result = 0;
+    disable();
+    
+    while(count--)
+    {
+        asm MOV DX, Con_8255
+        asm MOV AL, 80H
+        asm OUT DX, AL
+        asm MOV AL, 89H
+        asm OUT DX, AL
+        asm NOP
+        asm NOP
+        asm NOP
+        asm NOP
+        asm NOP
+        asm MOV DX, PC_8255
+        asm IN AL, DX
+        asm ROR AL, 1
+        asm RCR BL, 1
+        asm MOV DX, Con_8255
+        asm MOV AL, 80H
+        asm OUT DX, AL
+        asm MOV AL, 01H
+        asm OUT DX, AL
+    }
+    
+    asm MOV result, BL
+    enable();
+    return result;
+}
+
+int START_Temperature(void)
+{
+    if(init_18b20())
+    {
+        write_18b20(0xcc);
+        write_18b20(0x44);
+        return 1;
+    }
+    return 0;
+}
+
+u16 RD_Temperature(void)
+{
+    u16 temp;
+    init_18b20();
+    write_18b20(0xcc);
+    write_18b20(0xbe);
+    temp = read_18b20();
+    temp += (read_18b20() << 8);
+    return temp;
+}
+
+void DelayTime(void)
+{
+    u16 i = 100;
+    do
+    {
+        cDisplay8A(buffer1);
+    }while(--i);
+}
+
+void dis_bcd(int temp)
+{
+    u8 i, j;
+    u8 temp1[16] = {0x0, 0x1, 0x1, 0x2, 0x2, 0x3, 0x4, 0x4, 0x5, 0x5, 0x6, 0x7, 0x7, 0x8, 0x9, 0x9};
+    
+    for(i = 0; i < 8; i++)
+        buffer1[i] = 0x10;
+    
+    temp <<= 4;
+    if(temp < 0)
+    {
+        buffer1[3] = 0x11;
+        temp = -temp;
+    }
+    
+    i = (temp >> 8);
+    j = i / 10;
+    i = i % 10;
+    
+    if(j != 0)
+        buffer1[2] = j;
+    else
+    {
+        buffer1[2] = buffer1[3];
+        buffer1[3] = 0x10;
+    }
+    
+    buffer1[1] = (i | 0x80);
+    buffer1[0] = temp1[(temp & 0xff) >> 4];
+}
+
+hardware.c
+ #include "hardware.h"
+
+// 硬件初始化函数
+void Init8255(void)
+{
+    outportb(Con_8255, 0x80);
+    outportb(PC_8255, 0xff);
+}
+
+void Init8255_A(void)
+{
+    outportb(Con_8255, 0x80);
+    outportb(PA_8255, 0xff);
+}
+
+void W_L(void)
+{
+    outportb(Con_8255, 0x80);
+}
+
+void W_H(void)
+{
+    outportb(Con_8255, 0x1);
+}
+
+// 延时函数
+void DelayMs(unsigned int ms)
+{
+    unsigned int i;
+    while(ms--)
+    {
+        for(i = 0; i < 1000; i++)
+        {
+            // 空循环模拟1毫秒延迟
+        }
+    }
+}
+
+stepper.c（步进电机驱动代码）
+
+ #include "hardware.h"
+
+// 全局变量定义
+u8 buffer1[8] = {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10};
+u8 buffer[8];
+u8 StepControl;
+u8 SpeedNo;
+u8 StepDelay;
+u8 StartStepDelay;
+u8 StartStepDelay1;
+u16 StepCount;
+u8 bClockwise;
+u8 bNeedDisplay;
+u8 voiceflag = 0;
+
+// 步进电机控制函数
+void TakeStepCount(void)
+{
+    StepCount = ((buffer[3] * 10 + buffer[2]) * 10 + buffer[1]) * 10 + buffer[0];
+}
+
+void Direction(void)
+{
+    if(bClockwise)
+    {
+        bClockwise = 0;
+        buffer[7] = 1;
+        StepControl = (StepControl >> 2) | (StepControl << 6);
+    }
+    else
+    {
+        bClockwise = 1;
+        buffer[7] = 0;
+        StepControl = (StepControl << 2) | (StepControl >> 6);
+    }
+}
+
+void Speed_up(void)
+{
+    if(SpeedNo != 11)
+    {
+        SpeedNo++;
+        buffer[5] = SpeedNo;
+    }
+}
+
+void Speed_Down(void)
+{
+    if(SpeedNo)
+    {
+        SpeedNo--;
+        buffer[5] = SpeedNo;
+    }
+}
+
+void Exec(void)
+{
+    u8 StepDelayTab[] = {250, 125, 83, 62, 50, 42, 36, 32, 28, 25, 22, 21};
+    TakeStepCount();
+    StepDelay = StepDelayTab[SpeedNo];
+    
+    if(StepDelay < 50)
+        StartStepDelay = 50;
+    else
+        StartStepDelay = StepDelay;
+    
+    StartStepDelay1 = StartStepDelay;
+    enable();
+}
+
+void Step_SUB_1(void)
+{
+    u8 count = 4;
+    u8* pBuffer = buffer;
+    
+    while(count--)
+    {
+        if(*pBuffer != 0)
+        {
+            *pBuffer -= 1;
+            break;
+        }
+        else
+        {
+            *pBuffer = 9;
+        }
+        pBuffer++;
+    }
+}
+
+timer.c（定时器及蜂鸣器代码）
+ #include "hardware.h"
+
+extern u8 StepControl;
+extern u8 StepDelay;
+extern u8 StartStepDelay;
+extern u8 StartStepDelay1;
+extern u16 StepCount;
+extern u8 bClockwise;
+extern u8 bNeedDisplay;
+extern u8 buffer[8];
+
+ void Init8253(void)
+{
+    // 只初始化计数器0用于定时器中断
+    outportb(Con_8253, 0x35);  // 计数器0，模式2，二进制
+    outportb(T0_8253, 0x10);
+    outportb(T0_8253, 0x02);
+    
+    // 初始化计数器1为停止状态（为蜂鸣器做准备）
+    outportb(Con_8253, 0x70);  // 计数器1，模式0，二进制
+    outportb(T1_ADDR, 0x00);
+    outportb(T1_ADDR, 0x00);
+}
+
+void Init8259(void)
+{
+    outportb(IO8259_0, 0x13);
+    outportb(IO8259_1, 0x8);
+    outportb(IO8259_1, 0x9);
+    outportb(IO8259_1, 0xfe);
+}
+
+ // 修改后的voice函数
+void voice(void) {
+    // 只使用计数器1（T1），模式3（方波），二进制计数
+    outportb(Con_8253, 0x76);  // 0x76 = 01110110b（计数器1，模式3，二进制）
+    
+    // 设置合适的计数初值产生可听频率
+    // 假设1MHz时钟，产生1kHz方波：1000000/1000 = 1000 = 0x03E8
+    outportb(T1_ADDR, 0xE8);   // 低字节
+    outportb(T1_ADDR, 0x03);   // 高字节
+}
+
+// 修改后的voice_off函数
+void voice_off() {
+    // 停止计数器1
+    disable();  // 可选，如果需要原子操作
+    outportb(Con_8253, 0x70);  // 模式0，停止计数
+    outportb(T1_ADDR, 0x00);
+   outportb(T1_ADDR, 0x00);
+    enable();   // 恢复中断
+}
+
+// 定时器中断处理程序
+void interrupt TIMER0(void)
+{
+    StartStepDelay -= 1;
+    
+    if(StartStepDelay)
+        goto exit;
+    
+    if(StepDelay != StartStepDelay1)
+        StartStepDelay1--;
+    
+    StartStepDelay = StartStepDelay1;
+    outportb(PC_8255, StepControl);
+    
+    if(bClockwise)
+        StepControl = (StepControl << 1) | (StepControl >> 7);
+    else
+        StepControl = (StepControl >> 1) | (StepControl << 7);
+    
+    if(StepCount)
+    {
+        bNeedDisplay = 1;
+        StepCount--;
+        Step_SUB_1();
+        
+        if(StepCount == 0)
+            disable();
+    }
+    
+exit:
+    outportb(IO8259_0, 0x20);
+}
+
+urat.c（串口代码）
+ #include "hardware.h"
+
+// 串口初始化
+void init8250(void)
+{
+    outportb(ISR, 0x6);
+    outportb(LCR, 0x83);
+    outportb(DLL, 40);
+    outportb(DLM, 0x0);
+    outportb(LCR, 0x1b);
+}
+
+int SendByte(u8 sdata)
+{
+    int j = 1000;
+    
+    while((inportb(LSR) & 0x20) == 0)
+    {
+        if(j-- == 0)
+            return 0;
+    }
+    
+    outportb(RHR, sdata);
+    return 1;
+}
+
+int SendWord(u16 sdata)
+{
+    if(SendByte((u8)(sdata & 0xFF)) == 0)
+        return 0;
+    
+    if(SendByte((u8)((sdata >> 8) & 0xFF)) == 0)
+        return 0;
+    
+    return 1;
+}
+
+hardware.h（头文件）
+ #ifndef HARDWARE_H
+#define HARDWARE_H
+
+#define u8 unsigned char
+#define u16 unsigned int
+
+// 硬件端口定义
+#define PA_8255	0x270
+#define PC_8255	0x272
+#define Con_8255	0x273
+#define IO8259_0	0x250
+#define IO8259_1	0x251
+#define Con_8253	0x263
+#define T0_8253	0x260
+#define T1_ADDR	0x261
+
+#define RHR	0x240
+#define THR	0x240
+#define IER	0x241
+#define FCR	0x242
+#define ISR	0x242
+#define LCR	0x243
+#define MCR	0x244
+#define LSR	0x245
+#define MSR	0x246
+#define DLL	0x240
+#define DLM	0x241
+
+// 全局变量声明
+extern u8 buffer1[8];
+extern u8 buffer[8];
+extern u8 StepControl;
+extern u8 SpeedNo;
+extern u8 StepDelay;
+extern u8 StartStepDelay;
+extern u8 StartStepDelay1;
+extern u16 StepCount;
+extern u8 bClockwise;
+extern u8 bNeedDisplay;
+extern u8 voiceflag;
+
+// 外部函数声明
+void cDisplay8A(u8* pBuffer);
+void outportb(unsigned int, char);
+char inportb(unsigned int);
+void enable(void);
+void disable(void);
+void setvect(int, void interrupt(*isr)(void));
+void interrupt(far* getvect(int interruptno))();
+
+// 函数声明
+int START_Temperature(void);
+void DelayTime(void);
+u16 RD_Temperature(void);
+void dis_bcd(int temp);
+int SendWord(u16 sdata);
+void Exec(void);
+void voice(void);
+void voice_off(void);
+void DelayMs(unsigned int ms);
+void Init8255(void);
+void Init8253(void);
+void init8250(void);
+void Init8259(void);
+void TakeStepCount(void);
+void Direction(void);
+void Speed_up(void);
+void Speed_Down(void);
+void Step_SUB_1(void);
+int SendByte(u8 sdata);
+void W_L(void);
+void W_H(void);
+int init_18b20(void);
+void write_18b20(u8 data);
+u8 read_18b20(void);
+void interrupt TIMER0(void);
+
+#endif
+

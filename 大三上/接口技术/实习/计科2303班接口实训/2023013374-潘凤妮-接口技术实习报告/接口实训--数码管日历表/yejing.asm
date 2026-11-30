@@ -1,0 +1,349 @@
+	.MODEL	TINY	
+WR_COM_AD_L	EQU	0264H	;写左半屏指令地址
+WR_COM_AD_R	EQU	0260H	;写右半屏指令地址
+WR_DATA_AD_L	EQU	0266H	;写左半屏数据地址
+WR_DATA_AD_R	EQU	0262H	;写右半屏数据地址
+RD_BUSY_AD	EQU	0261H	;查忙地址
+RD_DATA_AD	EQU	0263H	;读数据地址
+X	EQU	0B8H		;起始显示行基址
+Y	EQU	040H		;起始显示列基址
+FirstLine	EQU	0C0H		;起始显示行
+	.STACK	100	
+		.DATA		
+;--  文字:  星  --
+Line1_1 DB     00H,00H,0FCH,82H,82H,0AAH,2AH,0AAH,0AAH,0AAH,02AH, 02H,02H,0FCH,00H,00H
+DB     00H,0EEH,9BH,90H,98H,94H,95H,80H,80H,80H,95H,95H,95H,95H,0FFH,00H
+;--  文字:  研  --
+Line1_2 DB     9EH,62H,02H,02H,02H,32H,0FEH,62H,02H,02H,32H,02H,02H,02H,62H,0DCH
+DB     03H,3CH,40H,40H,46H,40H,0F1H,8EH,80H,40H,7CH,80H,80H,80H,0FEH,03H
+;--  文字:  电  --
+Line1_3 DB     00H,0F8H,04H,04H,44H,44H,06H,02H,02H,46H,44H,04H,04H,0F8H,00H,00H
+DB     00H,0FH,10H,10H,11H,11H,0F0H,80H,90H,91H,91H,8CH,84H,87H,0C8H,78H
+;--  文字:  子  --
+Line1_4 DB     80H,40H,5EH,52H,52H,52H,32H,72H,82H,82H,42H,62H,52H,4CH,0C0H,00H
+DB     07H,04H,04H,04H,0FCH,8CH,8CH,80H,80H,7CH,04H,04H,04H,04H,07H,00H
+;"STARES51PRO"		
+Line2_1 DB   00H,70H,88H,08H, 08H,08H,38H,00H,00H,38H,20H,21H,21H,22H,1CH,00H
+Line2_2 DB   18H,08H,08H,0F8H,08H,08H,18H,00H,00H,00H,20H,3FH,20H,00H,00H,00H
+Line2_3 DB   00H,00H,0C0H,38H,0E0H,00H,00H,00H,20H,3CH,23H,02H,02H,27H,38H,20H
+Line2_4 DB   08H,0F8H,88H,88H,88H,88H,70H,00H,20H,3FH,20H,00H,03H,0CH,30H,20H
+Line2_5 DB   00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H,00H
+Line2_6 DB   08H,0F8H,88H,88H,0E8H,08H,10H,00H,20H,3FH,20H,20H,23H,20H,18H,00H
+Line2_7 DB   00H,70H,88H,08H,08H,08H,38H,00H,00H,38H,20H,21H,21H, 22H,1CH,00H
+Line2_8 DB   00H,0F8H,08H, 88H,88H,08H,08H,00H,00H,19H,21H,20H,20H,11H,0EH,00H
+Line2_9 DB   00H,10H,10H,0F8H,00H,00H,00H,00H,00H,20H,20H,3FH,20H,20H,00H,00H
+Line2_10 DB  08H,0F8H,08H,08H,08H,08H,0F0H,00H,20H,3FH,21H,01H,01H,01H,00H,00H
+Line2_11 DB  08H,0F8H,88H,88H,88H,88H,70H,00H,20H,3FH,20H,00H,03H,0CH,30H,20H
+Line2_12 DB  0E0H,10H,08H,08H,08H,10H,0E0H,00H,0FH,10H,20H,20H,20H,10H,0FH,00H
+;--  文字:  欢  --
+Line3_1 DB   14H,24H,44H,84H,64H,1CH,20H,18H,0FH,0E8H,08H,08H,28H,18H,08H,00H
+DB   20H,10H,4CH,43H,43H,2CH,20H,10H,0CH,03H,06H,18H,30H,60H,20H,00H
+;--  文字:  迎  --
+Line3_2 DB   40H,41H,0CEH,04H,00H,0FCH,04H,02H,02H,0FCH,04H,04H,04H,0FCH,00H,00H
+DB   40H,20H,1FH,20H,40H,47H,42H,41H,40H,5FH,40H,42H,44H,43H,40H,00H
+;--  文字:  使  --
+Line3_3 DB   40H,20H,0F0H,1CH,07H,0F2H,94H,94H,94H,0FFH,94H,94H,94H,0F4H,04H,00H
+DB   00H,00H,7FH,00H,40H,41H,22H,14H,0CH,13H,10H,30H,20H,61H,20H,00H
+;--  文字:  用  --
+Line3_4 DB   00H,00H,00H,0FEH,22H,22H,22H,22H,0FEH,22H,22H,22H,22H,0FEH,00H,00H
+DB   80H,40H,30H,0FH,02H,02H,02H,02H,0FFH,02H,02H,42H,82H,7FH,00H,00H
+	.CODE		
+START:	MOV	AX,@DATA	
+	MOV	DS,AX	
+	NOP		
+START1:	CALL		LCD_INIT	;液晶初始化
+	CALL	DelayTime	
+	CALL	DisLine1	;第2行显示"星研电子"
+	CALL		DelayTime	
+	CALL	DisLine2	;第3行显示"STAR ES51PRO"
+	CALL		DelayTime	
+	CALL	DisLine3	;第4行显示"欢迎使用"
+	CALL	DelayTime	
+	JMP	START1	
+;延时程序
+DelayTime	PROC	NEAR	
+	MOV	CX,0	
+	LOOP		$	
+	LOOP		$	
+	RET		
+DelayTime	ENDP		
+;第2行显示"星研电子"
+DisLine1	PROC	NEAR	
+	LEA	SI,Line1_1	
+	MOV		AL,2		;A-起始显示行地址，第2行
+	MOV	AH,32	;B-起始显示列地址，第32列，以下同
+	CALL		WordDISL	;左半屏，显示一个字子程序
+	LEA		SI,Line1_2	
+	MOV	AL,2	
+	MOV	AH,48	
+	CALL	WordDISL	
+	LEA	SI,Line1_3	
+	MOV	AL,2	
+	MOV	AH,0	
+	CALL	WordDISR	;右半屏，显示一个字子程序
+	LEA	SI,Line1_4	
+	MOV		AL,2	
+	MOV		AH,16	
+	CALL	WordDISR	
+	RET		
+DisLine1	ENDP			
+;第3行显示"STAR ES51PRO"
+DisLine2	PROC	NEAR	
+	LEA	SI,Line2_1	
+	MOV	AL,4	;A-起始显示行地址，第4行
+	MOV	AH,16	;B-起始显示列地址，第16列，以下同
+	CALL	ByteDISL	;左半屏，显示一个字节子程序
+	LEA	SI,Line2_2	
+	MOV	AL,4	
+	MOV	AH,24	
+	CALL	ByteDISL	
+	LEA		SI,Line2_3	
+	MOV	AL,4	
+	MOV	AH,32	
+	CALL	ByteDISL	
+	LEA	SI,Line2_4	
+	MOV	AL,4	
+	MOV	AH,40	
+	CALL	ByteDISL	
+	LEA	SI,Line2_5	
+	MOV		AL,4	
+	MOV	AH,48	
+	CALL	ByteDISL	
+	LEA		SI,Line2_6	
+	MOV		AL,4	
+	MOV		AH,56	
+	CALL	ByteDISL	
+	LEA	SI,Line2_7	
+	MOV	AL,4	
+	MOV	AH,0	
+	CALL		ByteDISR	;右半屏字节显示数据
+	LEA	SI,Line2_8	
+	MOV	AL,4	
+	MOV		AH,8	
+	CALL	ByteDISR	
+	LEA		SI,Line2_9	
+	MOV	AL,4	
+	MOV	AH,16	
+	CALL	ByteDISR	
+	LEA	SI,Line2_10	
+	MOV	AL,4	
+	MOV	AH,24	
+	CALL	ByteDISR	
+	LEA		SI,Line2_11	
+	MOV	AL,4	
+	MOV		AH,32	
+	CALL	ByteDISR		
+	LEA		SI,Line2_12	
+	MOV		AL,4	
+	MOV		AH,40	
+	CALL		ByteDISR	
+	RET		
+DisLine2		ENDP		
+;第4行显示"欢迎使用"
+DisLine3		PROC		NEAR	
+	LEA	SI,Line3_1	
+	MOV	AL,6		;A-起始显示行地址，第6行
+	MOV		AH,32	;B-起始显示列地址，第32列，以下同
+	CALL	WordDISL	;左半屏，显示一个字子程序
+	LEA	SI,Line3_2	
+	MOV	AL,6	
+	MOV	AH,48	
+	CALL	WordDISL	
+	LEA	SI,Line3_3	
+	MOV	AL,6	
+	MOV	AH,0	
+	CALL	WordDISR	;右半屏，显示一个字子程序
+	LEA	SI,Line3_4	
+	MOV		AL,6	
+	MOV	AH,16	
+	CALL		WordDISR	
+	RET		
+DisLine3		ENDP			
+;液晶初始化
+LCD_INIT	PROC	NEAR	
+	MOV	AL,3EH	;初始化左半屏，关显示
+	CALL		WRComL	;写指令子程序
+	MOV	AL,FirstLine	;设置起始显示行，第0行
+	CALL	WRComL	
+	MOV	AL,3EH	;初始化右半屏，关显示
+	CALL	WRComR	;写指令子程序
+	MOV		AL,FirstLine	;设置起始显示行，第0行
+	CALL	WRComR	
+	CALL	LCDClear	;清屏
+	MOV	AL,3FH	;开显示
+	CALL	WRComL	
+	MOV	AL,3FH	;开显示
+	CALL		WRComR	
+	RET		
+LCD_INIT		ENDP		
+;清屏
+LCDClear	PROC		NEAR	
+;清左半屏
+	MOV	AL,0	;起始行，第0行
+	MOV	AH,0		;起始列，第0列
+LCDClearL1:	PUSH		AX	
+	MOV		CX,64	
+	CALL		SETXYL	;设置起始显示行列地址
+LCDClearL2:	MOV	AL,0	
+	CALL	WRDATAL	
+	LOOP	LCDClearL2	
+	POP	AX	
+	INC	AX	
+	CMP	AL,8	;共8行
+	JNZ	LCDClearL1	
+;清右半屏
+	MOV		AL,0		;起始行，第0行
+	MOV	AH,0		;起始列，第0列
+LCDClearR1:	PUSH		AX	
+	MOV		CX,64	
+	CALL	SETXYR	;设置起始显示行列地址
+LCDClearR2:	XOR	AL,AL	
+	CALL	WRDATAR	
+	LOOP	LCDClearR2	
+	POP	AX	
+	INC		AL	
+	CMP	AL,8		;共8行
+	JNZ	LCDClearR1	
+	RET		
+LCDClear	ENDP		
+;显示字体，显示一个数据要占用X行两行位置
+;左半屏显示一个字节/字：AL-起始显示行序数X(0-7)；AH-起始显示列序数Y(0-63)；SI-显示字
+数据首地址
+ByteDisL		PROC	NEAR	
+	MOV		CX,8      ;显示8个字节数据，用于显示一个英文/符号
+	CALL		DispL	
+	RET		
+ByteDisL	ENDP		
+WordDisL	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispL	
+	RET		
+WordDisL	ENDP		
+DispL	PROC	NEAR	
+	PUSH	AX	
+	PUSH		CX	
+	CALL	SETXYL	;设置起始显示行列地址
+	CALL	DisplayL	;显示上半行数据
+	POP	CX	
+	POP	AX	
+	INC	AL	
+	CALL	SETXYL	;设置起始显示行列地址
+	CALL		DisplayL		;显示下半行数据
+	RET			
+DispL	ENDP		
+;右半屏显示一个字节/字：AL-起始显示行序数X(0-7)；AH-起始显示列序数Y(0-63)；SI-显示字
+数据首地址
+ByteDisR		PROC	ENAR	
+	MOV	CX,8       ;显示8个字节数据，用于显示一个英文/符号
+	CALL	DispR	
+	RET		
+ByteDisR	ENDP		
+WordDisR	PROC	NEAR	
+	MOV	CX,16	;显示16字节数据，用于显示一个汉字
+	CALL	DispR	
+	RET		
+WordDisR	ENDP		
+DispR	PROC		NEAR	
+	PUSH		AX	
+	PUSH		CX	
+	CALL		SETXYR	;设置起始显示行列地址
+	CALL		DisplayR		;显示上半行数据
+	POP	CX	
+	POP	AX	
+	INC	AL	
+	CALL	SETXYR	;设置起始显示行列地址
+	CALL	DisplayR	;显示下半行数据
+	RET		
+DispR	ENDP		
+;显示图形	
+;显示左半屏一行图形,AL-X起始行序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisL	PROC	NEAR	
+	MOV		CX,64	
+	CALL	SETXYL	;设置起始显示行列
+	CALL	DisplayL		;显示数据
+	RET 		
+LineDisL	ENDP		
+;显示右半屏一行图形,AL-X起始行地址序数(0-7)，AH-Y起始列地址序数(0-63)
+LineDisR	PROC	NEAR	
+	MOV	CX,64	
+	CALL	SETXYR	;设置起始显示行列
+	CALL	DisplayR	;显示数据
+	RET			
+LineDisR	ENDP		
+;基本控制
+;显示左半屏数据，R7-显示数据个数
+DisplayL		PROC		NEAR	
+	LODSB		
+	CALL		WRDataL	;写左半屏数据
+	LOOP	DisplayL	
+	RET		
+DisplayL	ENDP		
+;显示右半屏数据，R7-显示数据个数
+DisplayR	PROC		NEAR	
+	LODSB		
+	CALL		WRDataR	;写左半屏数据
+	LOOP	DisplayR	
+	RET		
+DisplayR	ENDP		
+;设置左半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYL	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL	WRComL	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL		WRComL	
+	RET		
+SETXYL	ENDP		
+;设置右半屏起始显示行列地址,AL-X起始行序数(0-7)，AH-Y起始列序数(0-63)
+SETXYR	PROC	NEAR	
+	OR	AL,X		;行地址=行序数+行基址
+	CALL		WRComR	
+	MOV	AL,AH	
+	OR	AL,Y		;列地址=列序数+列基址
+	CALL	WRComR	
+	RET		
+SETXYR	ENDP		
+;写左半屏控制指令，A-写入指令
+WRComL	PROC		NEAR	
+	MOV	DX,WR_COM_AD_L	
+	OUT		DX,AL	
+WRComL1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST	AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRComL1	
+	RET		
+WRComL	ENDP		
+;写右半屏控制指令，A-写入指令
+WRComR		PROC		NEAR	
+	MOV	DX,WR_COM_AD_R	
+	OUT	DX,AL	
+WRComR1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST		AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRComR1	
+	RET		
+WRComR	ENDP		
+;写左半屏数据，A-写入数据	
+WRDataL	PROC		NEAR	
+	MOV	DX,WR_DATA_AD_L	
+	OUT		DX,AL	
+WRDataL1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST		AL,80H	;检查液晶显示是否处于忙状态
+	JNZ	WRDataL1	
+	RET		
+WRDataL	ENDP		
+;写右半屏数据，A-写入数据	
+WRDataR	PROC		NEAR	
+	MOV		DX,WR_DATA_AD_R	
+	OUT	DX,AL	
+WRDataR1:	MOV	DX,RD_BUSY_AD	
+	IN	AL,DX	
+	TEST		AL,80H		;检查液晶显示是否处于忙状态
+	JNZ	WRDataR1	
+	RET		
+WRDataR	ENDP		
+			
+	END	START	
+			
+

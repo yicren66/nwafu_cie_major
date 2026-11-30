@@ -1,0 +1,550 @@
+.MODEL	TINY
+EXTRN	InitKeyDisplay:NEAR, Display8:NEAR, GetKeyA:NEAR
+
+; ====== 硬件地址定义 ======
+DAC0832Init	EQU	080H	;DAC0832初始输入值
+IO8255_PC	EQU	0272H
+Con_8255	EQU	0273H	
+
+IO8259_0	EQU	0250H
+IO8259_1	EQU	0251H
+
+Con_8253	EQU	0263H
+T0_8253		EQU	0260H
+T1_8253		EQU	0261H
+
+DA0832		EQU	0240H
+VoltageOffset	EQU	5		
+
+	.STACK      200
+	.DATA    
+
+; ========== 测速核心变量（保留必要） ==========
+TimeStartSec	DW	0	; 开始时间-秒
+TimeStartMs	DW	0	; 开始时间-毫秒(0-999)
+TotalTimeSec	DW	0	; 总时间-秒
+TotalTimeMs	DW	0	; 总时间-毫秒
+TimeFlag	DB	0	; 计时标志：0-未开始，1-计时中，2-已停止
+SecCount	DW	0	; 系统总秒数
+MsCount		DW	0	; 系统毫秒数(0-999)
+bShowTime	DB	0	; 显示标志
+
+; ========== 电子钟核心变量 ==========
+halfsec	DB	0	;0.5秒计数
+Sec		DB	0	;秒
+Min		DB	0	;分
+hour	DB	0	;时
+buffer1	DB	8 DUP(0)	;时间转换缓冲区
+bNeedDisplay	DB	0	;电子钟刷新标志
+ClockFlag	DB	0	; 电子钟控制：0-暂停，1-运行
+
+; ========== 共用显示缓冲区 ==========
+buffer		DB	8 DUP(0)	;8位数码管显示缓冲区
+
+; ========== 转速相关变量 ==========
+Count		DB	0		;实际转速
+Count1		DB	0			
+Count2		DB	0			
+Count3		DB	0			
+NowCount	DB	0		;当前计数值
+kpTime		DW	0		;采样定时器值
+Count500ms	DB	0		;500ms计数
+
+bKey		DB	0		;按键标志
+bTime		DB	0		;0.25s间隔标志
+bHighKey	DB	0		;设置转速十位
+
+RevSet		DB	0		;预设转速
+RevSetH		DB	0		;转速十位数
+RevSetL		DB	0		;转速个位数
+Data_0832	DB	0		;DAC0832数字量
+Ontoff		DB	2		;加速/减速/不控制
+SpeedNo		DB	0		;转速档位(1-3)
+
+	.CODE
+START:  	MOV     AX,@DATA
+        	MOV     DS,AX
+        	MOV	ES,AX
+        	NOP
+
+        	CALL	InitKeyDisplay		;初始化键盘/数码管
+        	MOV	DX,Con_8255
+        	
+		; 初始化测速变量
+		MOV	bKey,0			
+		MOV	bHighKey,1		
+		MOV	Data_0832,00H		
+		MOV	RevSet,32H		;初始转速50r/s
+		MOV	RevSetH,5
+		MOV	RevSetL,0
+		MOV	bTime,0			
+		MOV	Count500ms,1
+		MOV	kpTime,0		
+		MOV	NowCount,0		
+		MOV	Count,0			
+		CALL	DAC0832			;初始D/A
+		
+		; 初始化电子钟（默认暂停）
+		mov	sec,0			
+		mov	min,0	
+		mov	hour,0	
+		MOV	bNeedDisplay,1	
+		MOV	ClockFlag,0		
+		
+		; 初始化时间变量
+		MOV	TimeFlag,0
+		MOV	SecCount,0
+		MOV	MsCount,0
+		MOV	TotalTimeSec,0
+		MOV	TotalTimeMs,0
+		MOV	bShowTime,0		
+		
+		CALL	Init8253		
+		CALL	Init8259
+		CALL	Init8255	
+		CALL	WriIntver		
+		STI
+		
+Main:		CALL	GetKeyA			;键扫描
+		JNB	Main1
+		CALL	Key
+Main1:		; 优先刷新电子钟显示
+		CMP	bNeedDisplay,0	
+		JNZ	UpdateClockDisplay
+		; 刷新测速显示
+		CMP	bTIME,0			
+		JZ	MAIN
+		MOV	bTIME,0
+		CALL	RateDis			
+		JMP	Main
+
+; ====== 电子钟显示更新 ======
+UpdateClockDisplay:
+		; 电子钟秒数输出到buffer[6]/buffer[7]
+		LEA	SI,buffer1
+		CALL	TimeToBuffer	
+		MOV	AL,buffer1[0]
+		MOV	buffer[6],AL
+		MOV	AL,buffer1[1]
+		MOV	buffer[7],AL
+		MOV	bNeedDisplay,0	
+		JMP	Main
+
+DriverTab:	DW	Sstart			;9键-开始
+		DW	Speed_up		;A键-加速
+		DW	Speed_Down		;B键-减速
+		DW	D1_25	    		;C键-1档25
+		DW      D2_50			;D键-2档50
+		DW      D3_75			;E键-3档75
+		DW	Stop			;F键-停止
+
+; 9键：启动电机+清零并启动电子钟
+Sstart:		MOV	TimeFlag,1		
+		MOV	bShowTime,0		
+		; 记录开始时间
+		MOV	AX,SecCount
+		MOV	TimeStartSec,AX
+		MOV	AX,MsCount
+		MOV	TimeStartMs,AX
+		; 重置累计时间
+		MOV	TotalTimeSec,0
+		MOV	TotalTimeMs,0
+		; 恢复电机电压
+		MOV	AL,DAC0832Init
+		MOV	Data_0832,AL	
+		CALL	DAC0832			
+		
+		; 电子钟清零+启动
+		MOV	sec,0		
+		MOV	min,0		
+		MOV	hour,0		
+		MOV	halfsec,0		
+		MOV	ClockFlag,1		
+		MOV	bNeedDisplay,1		
+		
+		JMP	Main	
+
+; A键：加速
+Speed_up:	MOV	Ontoff,0
+		MOV	AL,VoltageOffset
+		ADD	AL,Data_0832	
+		JNB	Speed_up_1			
+		MOV	AL,0FFH			
+Speed_up_1:	MOV	Data_0832,AL	
+		CALL	DAC0832			
+		JMP	Main	
+
+; B键：减速
+Speed_Down:	MOV	Ontoff,1
+		MOV	AL,Data_0832		
+		SUB	AL,VoltageOffset
+		JNB	Speed_Down_1			
+		XOR	AL,AL			
+Speed_Down_1:	MOV	Data_0832,AL	
+		CALL	DAC0832			
+		JMP	Main	
+
+; C键：1档25r/s
+D1_25:		MOV	SpeedNo,1
+		MOV	RevSet,19H			
+		MOV	RevSetH,2
+		MOV	RevSetL,5	                     
+		MOV	Data_0832,50H	
+		CALL	DAC0832			
+		JMP	Main	
+
+; D键：2档50r/s
+D2_50:	    	MOV	SpeedNo,2
+		MOV	RevSet,32H			
+		MOV	RevSetH,5
+		MOV	RevSetL,0	                     
+		MOV	Data_0832,92H	
+		CALL	DAC0832			
+		JMP	Main	
+
+; E键：3档75r/s
+D3_75:	    	MOV	SpeedNo,3
+		MOV	RevSet,4BH		                    
+		MOV	RevSetH,7
+		MOV	RevSetL,5	                     
+		MOV	Data_0832,0D6H	
+		CALL	DAC0832			
+		JMP	Main	
+
+; F键：停止电机+暂停电子钟（保留电子钟显示）
+Stop:		MOV	TimeFlag,2		
+		MOV	bShowTime,1		
+		; 停止电机
+		MOV	RevSet,00H	                    
+		MOV	RevSetH,0
+		MOV	RevSetL,0
+		MOV	SpeedNo,0
+		MOV	Ontoff,2
+		MOV	Data_0832,00H	
+		CALL	DAC0832			
+		MOV	kpTime,0		
+		
+		; 暂停电子钟（保留当前时间显示）
+		MOV	ClockFlag,0		
+		MOV	bNeedDisplay,1		
+		
+		JMP	Main			
+
+; 按键处理
+Key		PROC	NEAR
+		CMP	AL,16
+		JAE	Key3
+Key1:		CMP	AL,9
+		JAE	Key4
+		CMP	bHighKey,0
+		JZ	Key2
+		MOV	RevSetH,AL
+		MOV	bHighKey,0
+		CALL	REVControl		
+		JMP	Key3		
+		
+Key2:		MOV	RevSetL,AL
+		MOV	AL,RevSetH
+		MOV	BL,10
+		MUL	BL
+		ADD	AL,RevSetL
+		MOV	RevSet,AL
+		MOV	bHighKey,1
+		CALL	REVControl		
+		JMP	Key3		
+
+Key4:		LEA	SI,DriverTab	
+		SUB	AL,9	
+		SHL	AL,1	
+		XOR	AH,AH	
+		MOV	BX,AX	
+		JMP	CS:[SI+BX]
+				
+Key3:		RET
+Key		ENDP
+
+; 转速控制
+REVControl	PROC	NEAR	
+	MOV	AL,Count		
+	CMP	AL,RevSet		
+	JZ	REVControl1	
+	JNB	RevDEC	
+; 提高转速			
+RevINC:	MOV	Count500ms,1	
+	MOV	AL,RevSet		
+	SUB	AL,Count		
+RevINC1:	ADD	AL,Data_0832		
+	JNB	RevINC2		
+	MOV	AL,0FFH			
+RevINC2:	MOV	Data_0832,AL	
+	CALL	DAC0832		
+	JMP	REVControl1	
+; 降低转速			
+RevDEC:	MOV	AL,Count		
+	SUB	AL,RevSet		
+	CMP	AL,40	
+	JNB	RevDEC1		
+	MOV	AH,Count500ms	
+	OR	AH,AH	
+	JZ	RevDEC3		
+	MOV	Count500ms,0	
+RevDEC1:	XCHG	AL,Data_0832		
+	SUB	AL,Data_0832	
+	JNB	RevDEC2		
+	MOV	AL,10			
+RevDEC2:	MOV	Data_0832,AL	
+	CALL	DAC0832		
+	JMP	REVControl1	
+RevDEC3:	INC	Count500ms	
+REVControl1:	RET		
+REVControl	ENDP		
+
+; 数码管显示（停止后仍显示电子钟秒数）
+RateDis		PROC	NEAR
+		CMP	TimeFlag,1		
+		JZ	CalcRunningTime
+		CMP	TimeFlag,2		
+		JZ	ShowSpeedTime	; 停止后仍显示转速+电子钟
+		JMP	ShowSpeedTime		
+		
+CalcRunningTime:
+		; 计算运行时间（仅内部使用，不显示）
+		MOV	AX,SecCount
+		SUB	AX,TimeStartSec
+		MOV	TotalTimeSec,AX		
+		MOV	AX,MsCount
+		SUB	AX,TimeStartMs
+		MOV	TotalTimeMs,AX
+		CMP	TotalTimeMs,0
+		JGE	ShowSpeedTime
+		DEC	TotalTimeSec
+		ADD	TotalTimeMs,1000
+		
+ShowSpeedTime:
+		; 始终显示：转速+档位+电子钟秒数
+		XOR	AH,AH
+		MOV	AL,Count
+		MOV	BL,10
+		DIV	BL
+		MOV	buffer[0],AH		; 转速个位
+		MOV	buffer[1],AL		; 转速十位
+		MOV	buffer[2],10H		; 空位
+		MOV	AL,SpeedNo	
+		MOV	buffer[3],AL		; 档位
+		MOV	AL,RevSetL
+		MOV	buffer[4],AL		; 预设转速个位
+		MOV	AL,RevSetH
+		MOV	buffer[5],AL		; 预设转速十位
+		; buffer[6]/7 由电子钟维护，无需修改
+		
+DoDisplay:	
+		LEA	SI,buffer
+		CALL	Display8		
+		RET
+RateDis		ENDP
+
+; 电子钟时间转换
+TimeToBuffer	PROC	NEAR	
+	MOV	AL,sec	
+	XOR	AH,AH	
+	MOV	BL,10	
+	DIV	BL	
+	MOV	[SI],AH		; 秒个位
+	MOV	[SI + 1],AL	; 秒十位
+	MOV	BYTE PTR [SI + 2],10H	
+	MOV	AL,min	
+	XOR	AH,AH	
+	DIV	BL	
+	MOV	[SI + 3],AH	
+	MOV	[SI + 4],AL	
+	MOV	BYTE PTR [SI + 5],10H  	
+	MOV	AL,hour	
+	XOR	AH,AH	
+	DIV	BL	
+	MOV	[SI + 6],AH		
+	MOV	[SI + 7],AL	
+	RET		
+TimeToBuffer	ENDP		
+
+; 定时器0中断（电子钟+测速计时）
+Timer0Int:	PUSH	AX
+		PUSH	DX
+		MOV	bTime,1			
+		
+		; 电子钟计时（仅运行状态）
+		CMP	ClockFlag,1		
+		JNZ	Timer0_Clock_Skip		
+		
+		INC	halfsec	
+		CMP	halfsec,2		
+		JNZ	Timer0_Clock_End
+		MOV	bNeedDisplay,1	
+		MOV	halfsec,0	
+		INC	sec	
+		CMP	sec,60	
+		JNZ	Timer0_Clock_End
+		MOV	sec,0	
+		INC	min	
+		CMP	min,60	
+		JNZ	Timer0_Clock_End
+		MOV	min,0	
+		INC	hour	
+		CMP	hour,24	
+		JNZ	Timer0_Clock_End
+		MOV	hour,0	
+Timer0_Clock_End:
+Timer0_Clock_Skip:
+
+		; 测速计数逻辑
+		MOV	AL,NowCount
+		MOV	Count,AL
+		MOV	NowCount,0
+		SUB	AL,Count1
+		JZ	TIMER0_2
+		INC	AL
+		JZ	TIMER0_2
+		CMP	AL,2
+		JNZ	TIMER0_3
+TIMER0_2:	MOV	AL,Count			
+		PUSH	AX
+		XOR	AH,AH
+		ADD	AL,Count1
+		JNB	TIMER0_4
+		INC	AH
+TIMER0_4:	ADD	AL,Count2
+		JNB	TIMER0_5
+		INC	AH
+TIMER0_5:	ADD	AL,Count3
+		JNB	TIMER0_6
+		INC	AH
+TIMER0_6:	SHR	AX,2
+		MOV	Count,AL
+		MOV	AL,Count2
+		MOV	Count3,AL
+		MOV	AL,Count1
+		MOV	Count2,AL
+		POP	AX
+		MOV	Count1,AL
+		JMP	TIMER0_1
+TIMER0_3:	MOV	AL,Count
+		MOV	Count3,AL			
+		MOV	Count2,AL
+		MOV	Count1,AL
+		
+		; 毫秒数累加
+TIMER0_1:
+		ADD	MsCount,250		
+		CMP	MsCount,1000		
+		JB	TIMER0_EXIT
+		
+		SUB	MsCount,1000
+		INC	SecCount			
+		
+TIMER0_EXIT:
+		; 发送EOI结束中断
+		MOV	DX,IO8259_0
+		MOV	AL,20H
+		OUT	DX,AL
+		POP	DX
+		POP	AX
+		IRET
+
+; 计数中断
+CountInt:	PUSH	AX
+		PUSH	DX
+		MOV	DX,Con_8253
+        	MOV     AL,40H
+	        OUT     DX,AL			
+	        MOV	DX,T1_8253
+	        IN	AL,DX
+	        MOV	AH,AL
+	        IN	AL,DX
+	        XCHG	AL,AH			
+	        XCHG	AX,kpTime
+	        SUB	AX,kpTime
+	        CMP	AX,100			
+	        JB	CountInt1		
+		INC	NowCount			
+CountInt1:	MOV	DX,IO8259_0
+		MOV	AL,20H
+		OUT	DX,AL			
+		POP	DX
+		POP	AX
+		IRET
+
+; 8253初始化
+Init8253	PROC	NEAR
+		MOV     DX,Con_8253
+	        MOV     AL,34H			
+        	OUT     DX,AL			
+	        MOV     DX,T0_8253
+	        MOV     AL,84H			
+	        OUT     DX,AL
+	        MOV     AL,1EH			
+	        OUT     DX,AL			
+
+	        MOV     DX,Con_8253
+        	MOV     AL,74H			
+	        OUT     DX,AL			
+        	MOV     DX,T1_8253
+	        MOV     AL,0FFH			
+        	OUT     DX,AL
+	        MOV     AL,0FFH			
+        	OUT     DX,AL			
+		RET
+Init8253	ENDP
+
+; 8259初始化
+Init8259	PROC	NEAR
+		MOV	DX,IO8259_0
+		MOV	AL,13H			
+		OUT	DX,AL
+		MOV	DX,IO8259_1
+		MOV	AL,08H			
+		OUT	DX,AL
+		MOV	AL,09H			
+		OUT	DX,AL
+		MOV	AL,7EH			
+		OUT	DX,AL
+		RET
+Init8259	ENDP
+
+; 写入中断向量
+WriIntver	PROC	NEAR
+		PUSH	ES
+		MOV	AX,0
+		MOV	ES,AX
+		MOV	DI,20H			
+		LEA	AX,Timer0Int
+		STOSW				
+		MOV	AX,CS
+		STOSW				
+		MOV	DI,20H + 4 * 7		
+		LEA	AX,CountInt
+		STOSW				
+		MOV	AX,CS
+		STOSW				
+		POP	ES
+		RET
+WriIntver	ENDP
+
+; 数模转换
+DAC0832		PROC	NEAR
+		MOV	DX,DA0832
+		MOV	AL,Data_0832
+		OUT	DX,AL
+		RET
+DAC0832		ENDP
+
+; 8255初始化
+Init8255		PROC	NEAR	
+	MOV	DX,Con_8255	
+	MOV		AL,81H			
+	OUT	DX,AL			
+	DEC	DX	
+	MOV		AL,0F0H			
+	OUT	DX,AL			
+	RET		
+Init8255		ENDP		
+
+		END	START

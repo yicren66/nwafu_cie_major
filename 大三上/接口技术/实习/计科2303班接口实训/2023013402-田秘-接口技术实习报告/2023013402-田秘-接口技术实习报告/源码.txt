@@ -1,0 +1,392 @@
+#define u8 unsigned char
+#define u16 unsigned int
+#define addr0809 0x250
+#define pc_8255 0x272
+
+/* 16824液晶屏控制地址 */
+#define WR_COM_AD_L 0x264
+#define WR_COM_AD_R 0x260
+#define WR_DATA_AD_L 0x266
+#define WR_DATA_AD_R 0x262
+#define RD_BUSY_AD 0x261
+
+#define X 0xB8
+#define Y 0x40
+#define FirstLine 0xC0
+
+u16 results[15];
+u8 storgeindex = 0;
+
+/* 电压阈值设置 (AD值) */
+#define THRESHOLD_LOW 51      /* 1.0V = 255/5 = 51 */
+#define THRESHOLD_MID 153     /* 3.0V = 153 */
+#define THRESHOLD_HIGH 204    /* 4.0V = 204 */
+
+/* 外部函数声明 */
+void cInitKeyDisplay(void);
+void cDisplay8(u8* pBuffer);
+void outportb(unsigned int port, char value);
+char inportb(unsigned int port);
+u8 cGetKeyA(void);
+
+/*  液晶屏字模数组定义 */
+/* 8×8数字字模，每个数字16字节 */
+static u8 Num0[16] = {0x00,0x00,0x7C,0x82,0x82,0x82,0x7C,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num1[16] = {0x00,0x00,0x00,0x84,0xFE,0x80,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num2[16] = {0x00,0x00,0x84,0xC2,0xA2,0x92,0x8C,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num3[16] = {0x00,0x00,0x44,0x82,0x92,0x92,0x6C,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num4[16] = {0x00,0x00,0x30,0x28,0x24,0xFE,0x20,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num5[16] = {0x00,0x00,0x4E,0x92,0x92,0x92,0x62,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num6[16] = {0x00,0x00,0x78,0x94,0x92,0x92,0x60,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num7[16] = {0x00,0x00,0x02,0x02,0xE2,0x1A,0x06,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num8[16] = {0x00,0x00,0x6C,0x92,0x92,0x92,0x6C,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Num9[16] = {0x00,0x00,0x0C,0x92,0x92,0x52,0x3C,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+static u8 Dot[16] = {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
+
+/* 英文字符字模 - 修正为列存储（与数字一致） */
+static u8 CharV[16] = {
+    0x00,0x00,0x82,0x44,0x44,0x28,0x10,0x00,  // 列存储：V字母
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+
+static u8 CharL[16] = {
+    0x00,0x00,0xFE,0x80,0x80,0x80,0x80,0x00,  // 列存储：L字母
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+
+static u8 CharN[16] = {
+    0x00,0x00,0x82,0xC2,0xA2,0x92,0x8E,0x00,  // 列存储：N字母
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+
+static u8 CharM[16] = {
+    0x00,0x00,0x82,0xC6,0xAA,0x92,0x82,0x00,  // 列存储：M字母
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+
+static u8 CharH[16] = {
+    0x00,0x00,0x82,0x82,0xFE,0x82,0x82,0x00,  // 列存储：H字母
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+
+static u8 CharColon[16] = {
+    0x00,0x00,0x00,0x00,0x24,0x00,0x00,0x00,  // 列存储：冒号
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+
+static u8 CharSpace[16] = {
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,  // 空格
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+
+void delay(u8* pBuffer);
+u8 ad0809(void);
+void display_data(u16 adResult, u8* pBuffer);
+void showmem(u8 keyResult);
+
+/* 液晶屏函数声明 */
+void LCD_WaitBusy(void);
+void WRComL(u8 cmd);
+void WRComR(u8 cmd);
+void WRDATAL(u8 dat);
+void WRDATAR(u8 dat);
+void SETXYL(u8 x, u8 y);
+void SETXYR(u8 x, u8 y);
+void LCD_INIT(void);
+void LCDClear(void);
+void ByteDISL(u8 x, u8 y, u8* font);
+void ByteDISR(u8 x, u8 y, u8* font);
+u8* get_num_font(u8 num);
+void LCD_DisplayVoltage(u16 adResult);
+
+void delay(u8* pBuffer)
+{
+    u16 count = 10;
+    while (count--)
+    {
+        cDisplay8(pBuffer);
+    }
+}
+
+u8 ad0809(void)
+{
+    u8 i = 100;
+    outportb(addr0809, 0x0);
+    while (i--)
+    {
+        ;
+    }
+    return inportb(addr0809);
+}
+
+void display_data(u16 adResult, u8* pBuffer)
+{
+    pBuffer[4] = adResult & 0x0f;
+    pBuffer[5] = (adResult >> 4);
+    pBuffer[2] = adResult / 51 + 0x80;
+    adResult = (adResult % 51) * 10;
+    pBuffer[1] = adResult / 51;
+    adResult = (adResult % 51) * 10;
+    pBuffer[0] = adResult / 51;
+    pBuffer[3] = 0x10;
+    pBuffer[6] = 0x10;
+    pBuffer[7] = 0x10;
+}
+
+void showmem(u8 keyResult)
+{
+    u8 resBuffer[8];
+    u16 temp = 5;
+    
+    display_data(results[keyResult], resBuffer);
+    resBuffer[7] = 0x80 + keyResult;
+    while (temp > 0)
+    {
+        delay(resBuffer);
+        temp--;
+    }
+}
+
+void LCD_WaitBusy(void)
+{
+    char status;
+    do {
+        status = inportb(RD_BUSY_AD);
+    } while (status & 0x80);
+}
+
+void WRComL(u8 cmd)
+{
+    outportb(WR_COM_AD_L, cmd);
+    LCD_WaitBusy();
+}
+
+void WRComR(u8 cmd)
+{
+    outportb(WR_COM_AD_R, cmd);
+    LCD_WaitBusy();
+}
+
+void WRDATAL(u8 dat)
+{
+    outportb(WR_DATA_AD_L, dat);
+    LCD_WaitBusy();
+}
+
+void WRDATAR(u8 dat)
+{
+    outportb(WR_DATA_AD_R, dat);
+    LCD_WaitBusy();
+}
+
+void SETXYL(u8 x, u8 y)
+{
+    WRComL(x | X);
+    WRComL(y | Y);
+}
+
+void SETXYR(u8 x, u8 y)
+{
+    WRComR(x | X);
+    WRComR(y | Y);
+}
+
+void LCD_INIT(void)
+{
+    WRComL(0x3E);
+    WRComL(FirstLine);
+    
+    WRComR(0x3E);
+    WRComR(FirstLine);
+    
+    LCDClear();
+    
+    WRComL(0x3F);
+    WRComR(0x3F);
+}
+
+void LCDClear(void)
+{
+    u8 i, j;
+    
+    for (i = 0; i < 8; i++)
+    {
+        SETXYL(i, 0);
+        for (j = 0; j < 64; j++)
+        {
+            WRDATAL(0x00);
+        }
+    }
+    
+    for (i = 0; i < 8; i++)
+    {
+        SETXYR(i, 0);
+        for (j = 0; j < 64; j++)
+        {
+            WRDATAR(0x00);
+        }
+    }
+}
+
+void ByteDISL(u8 x, u8 y, u8* font)
+{
+    u8 i;
+    SETXYL(x, y);
+    for (i = 0; i < 8; i++)
+    {
+        WRDATAL(font[i]);
+    }
+}
+
+void ByteDISR(u8 x, u8 y, u8* font)
+{
+    u8 i;
+    SETXYR(x, y);
+    for (i = 0; i < 8; i++)
+    {
+        WRDATAR(font[i]);
+    }
+}
+
+u8* get_num_font(u8 num)
+{
+    switch (num)
+    {
+        case 0: return Num0;
+        case 1: return Num1;
+        case 2: return Num2;
+        case 3: return Num3;
+        case 4: return Num4;
+        case 5: return Num5;
+        case 6: return Num6;
+        case 7: return Num7;
+        case 8: return Num8;
+        case 9: return Num9;
+        default: return Num0;
+    }
+}
+
+void LCD_DisplayVoltage(u16 adResult)
+{
+    u8 voltage_int, voltage_dec1, voltage_dec2;
+    u8* font_ptr;
+    
+    voltage_int = adResult / 51;
+    voltage_dec1 = (adResult % 51) * 10 / 51;
+    voltage_dec2 = ((adResult % 51) * 10 % 51) * 10 / 51;
+    
+    if (voltage_int >= 10)
+    {
+        font_ptr = get_num_font(voltage_int / 10);
+        ByteDISL(0, 0, font_ptr);
+        font_ptr = get_num_font(voltage_int % 10);
+        ByteDISL(0, 8, font_ptr);
+    }
+    else
+    {
+        font_ptr = get_num_font(voltage_int);
+        ByteDISL(0, 8, font_ptr);
+        ByteDISL(0, 0, CharSpace);
+    }
+    
+    ByteDISL(0, 16, Dot);
+    
+    font_ptr = get_num_font(voltage_dec1);
+    ByteDISL(0, 24, font_ptr);
+    
+    font_ptr = get_num_font(voltage_dec2);
+    ByteDISL(0, 32, font_ptr);
+    
+    ByteDISL(0, 40, CharV);
+    
+    ByteDISL(0, 48, CharColon);
+    
+    ByteDISL(2, 0, CharSpace);
+    ByteDISL(2, 8, CharSpace);
+    ByteDISL(2, 16, CharSpace);
+    ByteDISL(2, 24, CharSpace);
+    ByteDISL(2, 32, CharSpace);
+    
+    if (adResult < THRESHOLD_LOW)
+    {
+        ByteDISL(2, 0, CharL);
+    }
+    else if (adResult < THRESHOLD_MID)
+    {
+        ByteDISL(2, 0, CharN);
+    }
+    else if (adResult < THRESHOLD_HIGH)
+    {
+        ByteDISL(2, 0, CharM);
+    }
+    else
+    {
+        ByteDISL(2, 0, CharH);
+    }
+}
+
+void main(void)
+{
+    u8 buffer[8];
+    u8 count;
+    u16 adResult = 0;
+    u8 keyresult = 0xff;
+    u16 lastResult = 0xff;
+    u8 erflag = 0;
+    u8 temp;
+    
+    cInitKeyDisplay();
+    outportb(pc_8255, 0x00);
+    
+    LCD_INIT();
+    
+    LCD_DisplayVoltage(0);
+    
+    while (1)
+    {
+        keyresult = cGetKeyA();
+        if (keyresult <= 0x0f)
+        {
+            if (keyresult == 0x0f)
+            {
+                results[storgeindex] = adResult;
+                storgeindex = (storgeindex + 1) % 16;
+            }
+            else
+            {
+                showmem(keyresult);
+                continue;
+            }
+        }
+        
+        if (lastResult != adResult)
+        {
+            lastResult = adResult;
+            display_data(adResult, buffer);
+            LCD_DisplayVoltage(adResult);
+        }
+        
+        delay(buffer);
+        
+        if ((adResult < THRESHOLD_LOW || adResult > THRESHOLD_HIGH) && erflag == 0)
+        {
+            outportb(pc_8255, 0x00);
+            erflag = 1;
+        }
+        else if (adResult >= THRESHOLD_LOW && adResult <= THRESHOLD_HIGH)
+        {
+            outportb(pc_8255, 0xff);
+            erflag = 0;
+        }
+        
+        count = 4;
+        adResult = 0;
+        while (count--)
+        {
+            temp = ad0809();
+            adResult += temp;
+        }
+        
+        adResult /= 4;
+    }
+}
