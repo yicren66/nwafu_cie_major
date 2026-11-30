@@ -1,0 +1,17 @@
+# Android / Gradle 构建产物
+.gradle/
+.idea/
+build/
+local.properties
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Office 临时锁文件
+~$*
+
+# 系统文件
+Thumbs.db
+desktop.ini
+.DS_Store
