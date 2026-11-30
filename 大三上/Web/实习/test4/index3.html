@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    
+</body>
+<script>
+    function doSomething(data) {
+        const type = typeof(data);
+        switch(type){
+            case "number": return data * data;
+            case "boolean": return !data;
+            case "string": return data.length;
+            default:return null;
+        }
+    }
+
+    console.log(doSomething(5));
+    console.log(doSomething('JavaScript'));
+    console.log(doSomething(true));
+    console.log(doSomething([1,2,3]));
+</script>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .img-container {
+            width: 400px;
+            height: 300px;
+            border: 2px solid black;
+            overflow: hidden;
+        }
+        img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        button {
+            margin-top: 20px;
+            padding: 10px 20px;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+    <h1>问题七：循环播放图片</h1>
+    <div class="img-container">
+        <img id="display" src="./img7/photo2.jpg" alt="Photo" width="500px" height="300px">
+    </div>
+    <button onclick="startSlideshow()">开始播放</button>
+    <button onclick="stopSlideshow()">停止播放</button>
+</body>
+<script>
+    const paths = [
+        'img7/photo2.jpg',
+        'img7/photo3.jpg',
+        'img7/photo4.jpg',
+        'img7/photo5.jpg'
+    ]
+
+    let timerId = null;
+    let currentIndex = 0;
+    const imgElement = document.getElementById('display');
+
+    function startSlideshow() {
+        if (!timerId) {
+            timerId = setInterval(() => {
+                currentIndex = (currentIndex + 1) % paths.length;
+                imgElement.src = paths[currentIndex];
+            }, 100);
+        }
+    }
+
+    function stopSlideshow() {
+        if (timerId) {
+            clearInterval(timerId);
+            timerId = null;
+        }
+    }
+</script>
+</html>

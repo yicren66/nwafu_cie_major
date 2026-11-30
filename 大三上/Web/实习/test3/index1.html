@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lighthouse Island Bistro</title>
+    <style>
+        body{
+            margin: 0;
+            padding: 20px;
+            background-color: #00005d;
+        }
+
+        .container{
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .bistro-page{
+            width: 900px;
+            flex-direction: column;
+        }
+
+        header{
+            background-color: #869dc7;
+            display: flex;
+            align-items: center;
+            padding: 10px;
+        }
+
+        header img{
+            width: 150px;
+            height: 100px;
+            margin-right: 0px;
+        }
+
+        header h1{
+            color: #00005d;
+            margin: 0;
+        }
+
+        .content-wrapper{
+            display: flex;
+           flex-direction: row; 
+        }
+
+        aside{
+            background-color: #b3c7e6;
+            width: 150px;
+            height: 600px;
+        }
+
+        aside ul{
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        aside ul li{
+            margin-bottom: 10px;
+        }
+
+        aside ul li a{
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            margin-left: 20px;
+        }
+
+        main{
+            flex: 1;
+            padding: 20px;
+            background-color: white;
+        }
+
+        .main-content{
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .text-section h2{
+            color: #b3c7e6;
+            margin-top: 0;
+        }
+
+        .image-section{
+            align-self: flex-start;
+        }
+
+        .image-section img{
+            width: 200px;
+            height: auto;
+        }
+
+        footer{
+            background-color: #869dc7;
+            text-align: center;
+            padding: 10px;
+            color: #00005d;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="bistro-page">
+            <header>
+                <img src="./2-1/images/lighthouselogo.jpg" alt="logo">
+                <h1>Lighthouse Island Bistro</h1>
+            </header>
+            <div class="content-wrapper">
+                <aside>
+                    <ul>
+                        <li><a href="#">Home</a></li>
+                        <li><a href="#">Menu</a></li>
+                        <li><a href="#">Directions</a></li>
+                        <li><a href="#">Contact</a></li>
+                    </ul>
+                </aside>
+                <main>
+                    <div class="main-content">
+                        <div class="text-section">
+                            <h2>Locally Roasted Free-Trade Coffee</h2>
+                            <p>Indulge in the aroma of freshly ground roast coffee. Specialty drinks are available hot or cold.</p>
+                            <h2>Specialty Pastries</h2>
+                            <p>Enjoy a selection of our fresh-baked, organic pastries, including fresh-fruit muffins, scones, croissants, and cinammon rolls.</p>
+                            <h2>Lunchtime is Anytime</h2>
+                            <p>Savor delicious wraps and sandwiches on hearty, whole-grain breads with locally-grown salad, fruit, and vegetables.</p>
+                            <h2>Panoramic View</h2>
+                            <p>Take in some scenery! The top of our lighthouse offers a panoramic view of the countryside. Challenge your friends to climb our 100-stair tower.</p>
+                        </div>
+                        <div class="image-section">
+                            <img src="./2-1/images/lighthouseisland.jpg" alt="mianlogo">
+                        </div>
+                    </div>
+                </main>
+            </div>
+            <footer><p>Copyright © 2021</p></footer>
+        </div>
+    </div>
+</body>
+</html>

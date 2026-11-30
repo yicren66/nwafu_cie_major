@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .compare {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+    <h1>软件版本比较工具</h1>
+    <p>请输入两个软件版本号进行比较：</p>
+
+    <div class="compare">
+        <input type="text" id="version1" placeholder="版本号 1">
+        <input type="text" id="version2" placeholder="版本号 2">
+        <button onclick="compare_versions()">比较</button>
+    </div>
+    <p>比较结果：</p>
+
+    <div id="result">
+        <p id="result-text"></p>
+    </div>
+</body>
+
+<script>
+    function compare_versions() {
+        const v1 = document.getElementById('version1').value.trim();
+        const v2 = document.getElementById('version2').value.trim();
+        const resultText = document.getElementById('result-text');
+
+        if (!v1 || !v2) {
+            resultText.textContent = "请输入两个版本号";
+            return;
+        }
+
+        const ver1 = v1.split('.').map(Number);
+        const ver2 = v2.split('.').map(Number);
+        const len = Math.max(ver1.length, ver2.length);
+
+        for (let i = 0; i < len; i++) {
+            const num1 = ver1[i] || 0;
+            const num2 = ver2[i] || 0;
+
+            if (num1 > num2) {
+                resultText.textContent = `返回值为1；版本${v1}晚于版本${v2}`;
+                return;
+            } else if (num1 < num2) {
+                resultText.textContent = `返回值为-1；版本${v1}早于版本${v2}`;
+                return;
+            }
+        }
+        resultText.textContent = `返回值为0；两个版本相同，版本号为${v1}`;
+    }
+</script>
+</html>

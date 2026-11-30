@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+</body>
+<script>
+    class athlete {
+        constructor(name,score){
+            this.name = name;
+            this.score = score;
+        }
+    }
+    class SportsMeeting {
+        constructor(){
+            this.athletes = [];
+        }
+        addAthlete(name, score){
+            const newAthlete = new athlete(name, score);
+            this.athletes.push(newAthlete);
+        }
+        rankAthletes(){
+            this.athletes.sort((a, b) => a.score - b.score);
+        }
+        printRankings(){
+            this.rankAthletes();
+            this.athletes.forEach((athlete, index) => {
+                console.log(`${index + 1}. ${athlete.name} - ${athlete.score}秒`);
+            });
+        }
+    }
+    const meeting = new SportsMeeting();
+    meeting.addAthlete("张三", 10.5);
+    meeting.addAthlete("李四", 11.2);
+    meeting.addAthlete("王五", 10.8);
+    meeting.addAthlete("赵六", 10.3);
+    meeting.addAthlete("杨七", 11);
+    console.log("100m决赛成绩排名：");
+    meeting.printRankings();
+</script>
+</html>

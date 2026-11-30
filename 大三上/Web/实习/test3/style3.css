@@ -1,0 +1,228 @@
+/* 全局样式 */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: "Microsoft YaHei", sans-serif;
+}
+
+body {
+    background-color: #ffffff;
+    color: #5b6a51;
+    position: relative;
+    line-height: 1.6;
+}
+
+/* 背景图案 */
+.bg-pattern {
+    position: absolute;
+    top: 120px;
+    left: 0;
+    width: 100%;
+    height: 120px;
+    background-image: url('/jfdc/images/m-banner.jpg');
+    background-repeat: repeat-x;
+    background-size: cover;
+    z-index: -1;
+    opacity: 0.15;
+}
+
+/* 头部样式 */
+.header {
+    width: 100%;
+    padding: 20px 80px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #eaf6d6;
+}
+
+.logo-container {
+    display: flex;
+    gap: 20px;
+}
+
+.logo {
+    height: 50px;
+}
+
+.nav ul {
+    display: flex;
+    list-style: none;
+    gap: 50px;
+}
+
+.nav a {
+    text-decoration: none;
+    color: #5b6a51;
+    font-size: 16px;
+    transition: color 0.3s;
+    padding: 8px 0;
+    display: inline-block;
+}
+
+.nav a:hover{
+    color: #77be22;
+}
+
+.nav a:active::before,
+.nav a:focus::before,
+.nav a.active::before {
+    content: '';
+    display: absolute;
+    width: 100%;
+    height: 2px;
+    background-color: #77be22;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+}
+
+.search-icon img {
+    width: 20px;
+    height: 20px;
+    margin-top: 3px;
+}
+
+/* 主要内容区 */
+.container {
+    width: 1200px;
+    margin: 40px auto;
+    padding: 0 20px;
+}
+
+.section-title {
+    font-size: 28px;
+    color: #007400;
+    margin-bottom: 10px;
+}
+
+.english-title {
+    font-size: 18px;
+    color: #70ba22;
+    margin-bottom: 40px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #eaf6d6;
+}
+
+.content-wrapper {
+    display: flex;
+    gap: 60px;
+}
+
+/* 左侧主要新闻 */
+.main-news {
+    flex: 1;
+}
+
+.main-img {
+    width: 100%;
+    height: 300px;
+    object-fit: cover;
+    border-radius: 4px;
+    margin-bottom: 20px;
+}
+
+.main-news-info .date {
+    font-size: 16px;
+    color: #70ba22;
+    margin-bottom: 10px;
+}
+
+.main-news-title {
+    font-size: 22px;
+    color: #007400;
+    margin-bottom: 15px;
+}
+
+.main-news-desc {
+    font-size: 14px;
+    color: #5645d1;
+    line-height: 1.8;
+}
+
+/* 右侧新闻列表 */
+.news-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+}
+
+.news-item {
+    display: flex;
+    gap: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px dashed #eaf6d6;
+}
+
+.news-item:last-child {
+    border-bottom: none;
+}
+
+.news-date {
+    min-width: 80px;
+    font-size: 16px;
+    color: #70ba22;
+    padding-top: 2px;
+}
+
+.news-title {
+    font-size: 18px;
+    color: #007400;
+    margin-bottom: 10px;
+    transition: color 0.3s;
+}
+
+.news-title:hover {
+    color: #77be22;
+}
+
+.news-desc {
+    font-size: 14px;
+    color: #5645d1;
+    line-height: 1.6;
+}
+
+/* 页脚样式 */
+.footer {
+    width: 100%;
+    padding: 40px 80px;
+    background-color: #eaf6d6;
+    margin-top: 60px;
+    font-size: 14px;
+    color: #5b6a51;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.footer-links {
+    margin-bottom: 10px;
+}
+
+.footer-links a {
+    color: #5b6a51;
+    text-decoration: none;
+    margin: 0 5px;
+}
+
+.footer-links a:hover {
+    color: #007400;
+    text-decoration: underline;
+}
+
+.copyright {
+    margin-bottom: 5px;
+}
+
+.wechat {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.wechat img {
+    width: 40px;
+    height: 40px;
+}

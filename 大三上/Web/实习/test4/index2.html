@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    
+</body>
+<script>
+const monthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+let totalRunDays = 0;
+let currentWeekday = 3;
+
+for (let month = 0; month < 12; month++) {
+    for (let day = 1; day <= monthDays[month]; day++) {
+        if (currentWeekday === 0 || currentWeekday === 6 || 
+            day === 1 || day === 11 || day === 21 || day === 31) {
+            totalRunDays++;
+        }
+        currentWeekday = (currentWeekday + 1) % 7;
+    }
+}
+console.log(`2025年小蓝晨跑总天数：${totalRunDays}天`); 
+</script>
+</html>

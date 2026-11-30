@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <input type="text" id="inputName">
+    <input type="text" id="inputNo">
+    <button onclick="ADD()">新增学生</button>
+    <button onclick="Random()">随机点名</button>
+    <button onclick="ShowAll()">显示所有学生</button>
+
+    <div class="student-list" id="studentList">
+        <div class="empty-tip">暂无学生信息，请先添加</div>
+    </div>
+    
+</body>
+
+<script>
+    class Student{
+        constructor(name, age){
+            this.name = name;
+            this.age = age;
+        }
+    }
+    var students = [];
+    function ADD(){
+        var name = document.getElementById("inputName").value;
+        var age = document.getElementById("inputNo").value;
+        students.push(new Student(name, age));
+        alert("添加学生成功！");
+    }
+    function Random(){
+        if(students.length === 0){
+            alert("没有学生信息！");
+            return;
+        }
+        var randomIndex = Math.floor(Math.random() * students.length);
+        alert("随机点名的学生是: " + students[randomIndex].name + "，学号: " + students[randomIndex].age);
+    }
+    function ShowAll() {
+            var listContainer = document.getElementById("studentList");
+            listContainer.innerHTML = "";
+
+            if (students.length === 0) {
+                listContainer.innerHTML = '暂无学生信息，请先添加';
+                return;
+            }
+            var html = "";
+            for (var i = 0; i < students.length; i++) {
+                html += `<div class="student-item">${i+1}. 姓名：${students[i].name}，学号：${students[i].no}</div>`;
+            }
+            // 插入到展示区域
+            listContainer.innerHTML = html;
+    }
+</script>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lighthouse Island Bistro</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #f0f5f9;
+        }
+        .container {
+            display: flex;
+            justify-content: center;
+        }
+        .bistro-page {
+            width: 900px;
+            border: 3px solid #2c3e50;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background-color: #a9c5e6;
+            display: flex;
+            align-items: center;
+            padding: 10px;
+        }
+        header img {
+            width: 100px;
+            height: auto;
+            margin-right: 20px;
+        }
+        header h1 {
+            color: #0a2c5a;
+            margin: 0;
+        }
+        .content-wrapper {
+            display: flex;
+            flex-direction: row;
+        }
+        aside {
+            background-color: #c3d7ef;
+            width: 150px;
+            padding: 20px;
+        }
+        aside ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        aside ul li {
+            margin-bottom: 10px;
+        }
+        aside ul li a {
+            color: #2c3e50;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        main {
+            flex: 1;
+            padding: 20px;
+            background-color: #ffffff;
+        }
+        .main-content {
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+        }
+        .text-section h2 {
+            color: #6699cc;
+            margin-top: 0;
+        }
+        .image-section img {
+            width: 200px;
+            height: auto;
+        }
+        footer {
+            background-color: #a9c5e6;
+            text-align: center;
+            padding: 10px;
+            color: #0a2c5a;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="bistro-page">
+            <header>
+                <img src="lighthouse-header.jpg" alt="Lighthouse header">
+                <h1>Lighthouse Island Bistro</h1>
+            </header>
+            <div class="content-wrapper">
+                <aside>
+                    <ul>
+                        <li><a href="#">Home</a></li>
+                        <li><a href="#">Menu</a></li>
+                        <li><a href="#">Directions</a></li>
+                        <li><a href="#">Contact</a></li>
+                    </ul>
+                </aside>
+                <main>
+                    <div class="main-content">
+                        <div class="text-section">
+                            <h2>Locally Roasted Free-Trade Coffee</h2>
+                            <p>Indulge in the aroma of freshly ground roast coffee. Specialty drinks are available hot or cold.</p>
+                            <h2>Specialty Pastries</h2>
+                            <p>Enjoy a selection of our fresh-baked, organic pastries, including fresh-fruit muffins, scones, croissants, and cinnamon rolls.</p>
+                            <h2>Lunchtime is Anytime</h2>
+                            <p>Savor delicious wraps and sandwiches on hearty, whole-grain breads with locally-grown salad, fruit, and vegetables.</p>
+                            <h2>Panoramic View</h2>
+                            <p>Take in some scenery! The top of our lighthouse offers a panoramic view of the countryside. Challenge your friends to climb our 100-stair tower.</p>
+                        </div>
+                        <div class="image-section">
+                            <img src="lighthouse-main.jpg" alt="Lighthouse main">
+                        </div>
+                    </div>
+                </main>
+            </div>
+            <footer>
+                <p>Copyright © 2021</p>
+            </footer>
+        </div>
+    </div>
+</body>
+</html>
