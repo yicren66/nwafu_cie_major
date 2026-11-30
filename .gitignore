@@ -21,3 +21,7 @@ desktop.ini
 
 # 编译生成的可执行文件
 *.exe
+
+# Eclipse 编译输出 / 编辑器备份
+bin/
+*.~sql
