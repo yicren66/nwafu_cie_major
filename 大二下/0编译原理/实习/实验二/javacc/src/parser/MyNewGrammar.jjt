@@ -1,0 +1,229 @@
+/**
+ * JJTree template file created by SF JavaCC plugin 1.5.28+ wizard for JavaCC 1.5.0+
+ */
+options
+{
+  static = false;
+}
+
+PARSER_BEGIN(MyNewGrammar)
+package parser;
+
+public class MyNewGrammar
+{
+  public static void main(String args [])
+  {
+    System.out.println("Reading from standard input...");
+    System.out.print("Enter an expression like \"1+(2+3)*var;\" :");
+    MyNewGrammar parser = new MyNewGrammar(System.in);
+    try
+    {
+      SimpleNode n = parser.Start();
+      n.dump("");
+      System.out.println("Thank you.");
+    }
+    catch (Exception e)
+    {
+      System.out.println("Oops.");
+      System.out.println(e.getMessage());
+    }
+  }
+}
+
+PARSER_END(MyNewGrammar)
+
+SKIP :
+{
+  " "
+| "\t"
+| "\n"
+| "\r"
+| < "//" (~[ "\n", "\r" ])*
+    (
+      "\n"
+    | "\r"
+    | "\r\n"
+    ) >
+| < "/*" (~[ "*" ])* "*"
+    (
+      ~[ "/" ] (~[ "*" ])* "*"
+    )*
+    "/" >
+}
+
+TOKEN : /* LITERALS */
+{//整型常量
+  < INTEGER_LITERAL :
+    < DECIMAL_LITERAL > ([ "l", "L" ])?
+  | < HEX_LITERAL > ([ "l", "L" ])?
+  | < OCTAL_LITERAL > ([ "l", "L" ])? 
+    >
+| < #DECIMAL_LITERAL : [ "1"-"9" ] ([ "0"-"9" ])* >
+| < #HEX_LITERAL : "0" [ "x", "X" ] ([ "0"-"9", "a"-"f", "A"-"F" ])+ >
+| < #OCTAL_LITERAL : "0" ([ "0"-"7" ])* >
+}
+
+TOKEN :
+{ //关键字
+	< IF : "if" >
+|  < INT : "int" >
+|  < MAIN : "main" >
+|  < PRINTF : "printf " >
+|  < RETURN : "return" >
+|  < VOID : "void" >
+|  < WHILE : "while" >
+|  < ELSE: "else" >
+|  < DOUBLE : "double" >
+|  < FLOAT : "float" >
+}
+
+TOKEN : /* IDENTIFIERS */
+{//标识符
+  < IDENTIFIER :
+    < LETTER >
+    (
+      < LETTER >
+    | < DIGIT >
+    )* >
+| < #LETTER : [ "_", "a"-"z", "A"-"Z" ] >
+| < #DIGIT : [ "0"-"9" ] >
+}
+
+TOKEN : /*separators*/
+{ //间隔符
+	< COMMA : "," >
+|  < SEMI : ";" >
+|  < LEFTXKH : "(" >
+|  < RIGHTXKH : ")" >
+|  < LEFTDKH : "{" >
+|  < RIGHTDKH : "}" >
+}
+
+TOKEN : /*operation*/
+{ //运算符&关系符
+	< BIG : ">" >
+|  < SMALL : "< " >
+|  < EQUAL : "=" >
+}
+
+SimpleNode Start() :
+{}
+{
+   intStatement()
+  {
+    return jjtThis;
+  }
+}
+
+void  intStatement()://代码开始
+{}
+{
+  (< INT > |< VOID >)  <MAIN >  "("    ")"   "{"  sentencepart()   < RETURN >  <INTEGER_LITERAL>  ";" "}"  
+}
+
+void sentencepart(): //语句块
+{}
+{
+  (sentence())* 
+}
+
+void sentence()://语句
+{}
+{
+  orderStatement()|ifStatement()|whileStatement()
+}
+
+void orderStatement()://顺序语句
+{}
+{
+   tellStatement() | equalStatement()
+}
+
+void tellStatement()://声明语句
+{}
+{
+  < INT >|< DOUBLE > |< FLOAT >  ( <IDENTIFIER>)*  ";"
+}
+
+void  equalStatement()://赋值语句
+{}
+{
+  <IDENTIFIER> "=" Expression() ";"
+}
+
+void ifStatement()://if语句
+{}
+{
+  < IF> "("  relExpression()  ")"  "{"   sentencepart()   "}"
+}
+
+void relExpression():
+{}
+{
+	   Expression()   condition()  Expression() 
+}
+
+void whileStatement()://循环语句
+{}
+{
+	< WHILE > "("   relExpression()  ")"  "{"  sentencepart()  "}"
+}
+
+void condition()://关系符
+{}
+{
+    ">"|"<"|"< ="|">="|"=="|"!="
+}
+
+void Expression() ://表达式
+{}
+{
+  AdditiveExpression()
+}
+
+void AdditiveExpression() :
+{}
+{
+  MultiplicativeExpression()
+  (
+    (
+      "+"
+    | "-"
+    )
+    MultiplicativeExpression()
+  )*
+}
+
+void MultiplicativeExpression() :
+{}
+{
+  UnaryExpression()
+  (
+    (
+      "*"
+    | "/"
+    | "%"
+    )
+    UnaryExpression()
+  )*
+}
+
+void UnaryExpression() :
+{}
+{
+  "(" Expression() ")"
+| Identifier()
+| Integer()
+}
+
+void Identifier() :
+{}
+{
+  < IDENTIFIER >
+}
+
+void Integer() :
+{}
+{
+  < INTEGER_LITERAL >
+}

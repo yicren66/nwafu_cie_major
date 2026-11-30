@@ -1,0 +1,376 @@
+/**
+ * JJTree template file created by SF JavaCC plugin 1.5.28+ wizard for JavaCC 1.5.0+
+ */
+options
+{
+  static = false;
+}
+
+PARSER_BEGIN(MyNewGrammar)
+package parser;
+
+import yuan.Quadruple;
+import yuan.QuadrupleList;
+import yuan.ConditionValue;
+import yuan.VariableNameGenerator;
+
+public class MyNewGrammar
+{
+  QuadrupleList list = new QuadrupleList();
+  public void print()
+  {
+     list.printList();
+  }
+  public static void main(String args [])
+  {
+    System.out.println("Reading from standard input...");
+    System.out.print("Enter an expression like \"1+(2+3)*var;\" :");
+    MyNewGrammar parser = new MyNewGrammar(System.in);
+    try
+    {
+      SimpleNode n = parser.Start();
+      n.dump("");
+      System.out.println("Thank you.");
+    }
+    catch (Exception e)
+    {
+      System.out.println("Oops.");
+      System.out.println(e.getMessage());
+    }
+  }
+}
+
+PARSER_END(MyNewGrammar)
+
+SKIP :
+{
+  " "
+| "\t"
+| "\n"
+| "\r"
+| < "//" (~[ "\n", "\r" ])*
+    (
+      "\n"
+    | "\r"
+    | "\r\n"
+    ) >
+| < "/*" (~[ "*" ])* "*"
+    (
+      ~[ "/" ] (~[ "*" ])* "*"
+    )*
+    "/" >
+}
+
+TOKEN : /* LITERALS */
+{//整型常量
+  < INTEGER_LITERAL :
+    < DECIMAL_LITERAL > ([ "l", "L" ])?
+  | < HEX_LITERAL > ([ "l", "L" ])?
+  | < OCTAL_LITERAL > ([ "l", "L" ])?
+  | < FLOAT_LITERAL > ([ "l", "L"])?
+    >
+| < #DECIMAL_LITERAL : [ "1"-"9" ] ([ "0"-"9" ])* >
+| < #HEX_LITERAL : "0" [ "x", "X" ] ([ "0"-"9", "a"-"f", "A"-"F" ])+ >
+| < #OCTAL_LITERAL : "0" ([ "0"-"7" ])* >
+|< #FLOAT_LITERAL : ([ "0"-"9" ])*"."([ "0"-"9" ])*>
+}
+
+TOKEN :
+{ //关键字
+   < INT : "int" >
+| < VOID : "void" >
+|  < MAIN : "main" >
+|  < WHILE : "while" >
+| 	< IF : "if" >
+|  < ELSE: "else" >
+|  < DOUBLE : "double" >
+|  < FLOAT : "float" >
+|  < RETURN : "return" >
+}
+
+TOKEN : /* IDENTIFIERS */
+{//标识符
+  < IDENTIFIER :
+    < LETTER >
+    (
+      < LETTER >
+    | < DIGIT >
+    )* >
+| < #LETTER : [ "_", "a"-"z", "A"-"Z" ] >
+| < #DIGIT : [ "0"-"9" ] >
+}
+
+TOKEN : /*separators*/
+{ //间隔符
+	< COMMA : "," >
+|  < SEMI : ";" >
+|  < LEFTXKH : "(" >
+|  < RIGHTXKH : ")" >
+|  < LEFTDKH : "{" >
+|  < RIGHTDKH : "}" >
+}
+
+TOKEN : /*operation*/
+{ //运算符&关系符
+	< BIG : ">" >
+|  < SMALL : "< " >
+|  < EQUAL : "=" >
+|  < MINUS : "-" >
+|  < ADD : "+">
+|  < RIDE : "*">
+|  < BIGEQUAL : ">=" >
+|  < SMALLEQUAL : "<=" >
+|  < EQUALEQUAL : "==" >
+|  < NOTEQUAL : "!=" >
+}
+
+SimpleNode Start() :
+{}
+{
+   intStatement()
+  {
+    return jjtThis;
+  }
+}
+
+void  intStatement()://代码开始
+{}
+{
+  (< INT > |< VOID >)  <MAIN >  "("    ")"   "{"  (Statement())*  "}"   
+}
+
+
+void Statement()://语句块
+{}
+{
+  orderStatement() 
+|ifStatement()
+|whileStatement()
+|"{" ( Statement() )* "}"
+}
+
+void orderStatement()://顺序语句
+{}
+{
+   (tellStatement() | equalStatement() ) ";"
+}
+
+void tellStatement()://声明语句
+{}
+{
+  (< INT >|< DOUBLE > |< FLOAT > )  Identifier()  ( < COMMA >  Identifier() )*
+}
+
+void  equalStatement()://赋值语句
+{
+  Token id = null;
+  Token op = null;
+  String e = null;
+}
+{
+  id = <IDENTIFIER>  op = "="  e = Expression() 
+  {
+     Quadruple quad = new Quadruple(op.image, e, "_", id.image);
+     list.addQuadruple(quad);
+  }
+}
+
+void ifStatement()://if语句
+{
+  ConditionValue cValue = null;
+  ConditionValue cValue1 = new ConditionValue();
+}
+{
+  < IF> "(" cValue = relationExpression()  ")"
+  {
+    cValue.backpatchTrueChain(Quadruple.size + 1);
+  }
+  Statement()
+{
+    cValue.backpatchFalseChain(Quadruple.size + 2);
+  }
+  (
+    LOOKAHEAD(1)
+    < ELSE >
+    {
+      Quadruple jump = new Quadruple("J","_","_","F");
+      list.addQuadruple(jump);
+      cValue1.mergeFalseChain(jump);
+    }
+    Statement()
+    {
+      cValue1.backpatchFalseChain(Quadruple.size + 1);
+    }
+  )?
+}
+
+ConditionValue relationExpression() ://关系表达式
+{
+  String former = null;
+  String latter = null;
+  String rop = null;
+  ConditionValue cValue = null;
+}
+{
+  former = Expression()  (rop = condition()  latter = Expression() )?
+  {
+   cValue = new ConditionValue();
+    if (rop == null)
+    {
+      Quadruple trueQuad = new Quadruple("JNZ", former, "_", "T");
+      list.addQuadruple(trueQuad);
+      cValue.mergeTrueChain(trueQuad);
+      Quadruple falseQuad = new Quadruple("J", "_", "_", "F");
+      list.addQuadruple(falseQuad);
+      cValue.mergeFalseChain(falseQuad);
+    }
+    else
+    {
+      Quadruple trueQuad = new Quadruple("J"+rop, former, latter, "T");
+      list.addQuadruple(trueQuad);
+      cValue.mergeTrueChain(trueQuad);
+      Quadruple falseQuad = new Quadruple("J", "_", "_", "F");
+      list.addQuadruple(falseQuad);
+      cValue.mergeFalseChain(falseQuad);
+    }
+    return cValue;
+  }
+}
+
+void whileStatement()://循环语句
+{
+  int nxq = Quadruple.size + 1;
+  ConditionValue cValue = null;
+}
+{
+	< WHILE > "("   cValue = relationExpression()  ")"  
+	{
+    	cValue.backpatchTrueChain(Quadruple.size + 1);
+	}
+	Statement()
+	{
+        Quadruple jump =new Quadruple("J", "_", "_", ""+nxq);
+        list.addQuadruple(jump);
+        cValue.backpatchFalseChain(Quadruple.size + 1);
+    }
+}
+
+
+
+String condition()://关系符
+{
+  Token op = null;
+}
+{
+    (      op= ">"
+   |op = "<"
+   |op = "< ="
+   |op = ">="
+   |op = "=="
+   |op = "!="
+)
+  {
+    return op.image;
+  }
+}
+
+String Expression() ://表达式
+{
+  String str = null;
+}
+{
+  str = AdditiveExpression()
+  {
+      return str;
+   }
+}
+
+String AdditiveExpression() :
+{
+  String former = null;
+  String latter = null;
+  Token op = null;
+}
+{
+   former = MultiplicativeExpression()
+  (
+    (
+       op = "+"
+    | op = "-"
+    )
+    latter = MultiplicativeExpression()
+    {
+      String result = VariableNameGenerator.newVariableName();
+      Quadruple quad = new Quadruple(op.image, former, latter, result);
+      list.addQuadruple(quad);
+      former = result;
+     }
+  )*
+  {
+     return former;
+   }
+}
+
+String MultiplicativeExpression() :
+{
+  String former = null;
+  String latter = null;
+  Token op = null;
+}
+{
+   former = UnaryExpression()
+  (
+    (
+       op = "*"
+    | op = "/"
+    | op = "%"
+    )
+    latter = UnaryExpression()
+    {
+       String result = VariableNameGenerator.newVariableName();
+       Quadruple quad = new Quadruple(op.image, former, latter, result);
+       list.addQuadruple(quad);
+       former = result;
+     }
+  )*
+  {
+     return former;
+  }
+}
+
+String UnaryExpression() :
+{
+    String str = null;
+}
+{
+  (
+    "(" str = Expression() ")"
+  | str = Identifier()
+  | str = Integer()
+  )
+  {
+    return str;
+  }
+}
+
+String Identifier() :
+{
+  Token t = null;
+}
+{
+  t = < IDENTIFIER >
+  {
+    return t.image;
+  }
+}
+
+String Integer() :
+{
+  Token t =null;
+ }
+{
+  t = < INTEGER_LITERAL >
+  {
+    return t.image;
+  }
+}
