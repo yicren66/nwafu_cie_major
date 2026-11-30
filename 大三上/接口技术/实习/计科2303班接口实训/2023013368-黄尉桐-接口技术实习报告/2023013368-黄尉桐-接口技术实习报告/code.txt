@@ -1,0 +1,538 @@
+.MODEL	TINY
+EXTRN	InitKeyDisplay:NEAR, GetKeyA:NEAR, DisPlay8:NEAR
+IO8259_0	EQU	0250H
+IO8259_1	EQU	0251H
+Con_8253	EQU	0263H
+T0_8253		EQU	0260H
+T1_8253		EQU	0261H
+W_8253_T2	EQU	0262H		;计数器2地址
+W_8253_C	EQU	0263H	;控制字
+Con_8255	EQU	0273H
+PA_8255		EQU	0270H
+PB_8255		EQU	0271H
+PC_8255		EQU	0272H
+ADDR_273	EQU	0230H
+CTL_ADDR	EQU	0241H
+DATA_ADDR	EQU 	0240H
+	.STACK	100
+	.DATA
+Receive_Buffer	DB	1 DUP(0)	;接收缓冲器
+Send_Buffer	EQU	Receive_Buffer	;发送缓冲器
+GREEN	 	DB	11111110B	;绿灯亮，正转
+YELLOW		DB	11111101B	;黄灯亮，反转
+RED		DB	11111011B	;红灯亮，停止
+XIANG		DB	11110111B	;停止时蜂鸣器响
+StepControl	DB	0	;下一次送给步进电机的值
+buffer		DB	8 DUP(0) ;8字节显示缓冲区
+SpeedNo		DB	0	;选择哪一级速度
+StepDelay	DB	0	;转动一步后，延时常数
+StartStepDelay	DB	0	;若选择速度过快,延时由长到短,最终使用对应延时常数
+StartStepDelay1	DB	0	;StartStepDelay
+bFirst		DB	0	;有没有转动过步进电机
+bRatation	DB	0	;转动状态 0 反转 1 正转 
+ReDisplayFlag	DB	0	;0表示计数值不变，1表示计数值发生改变
+bChange		DB	0	;改变转向的时间
+AutoFlag	DB	0	;自动改变转向的标志
+StepTime	DB	0	;倒计时分
+Second		DB	0	;倒计时秒
+RunFlag     DB  0   ; 运行标志 0-停止 1-运行
+StepDelayTab:	DB	100,91,75,62,50,42,36,32,28,24	;转速级别
+DriverTab:	DW	Speed_up	;提高转速 (A)
+		DW	Speed_Down	;降低转速 (B)
+		DW	Direction	;转动方向 (C)
+		DW	Exec	    	;启动运行 (D)
+		DW	Reset		;重启 (E)
+		DW	STOP        ; 停止运行 (F)
+	.CODE	
+START:	MOV  	AX,@DATA
+	MOV	DS,AX
+	MOV	ES,AX
+	CLI			; 关中断
+	NOP
+	CALL	InitKeyDisplay	;初始化键盘、数码管控制器（8255）
+	MOV	bFirst,1	;有没有转动过步进电机
+	MOV	bRatation,1
+	MOV	StepControl,33H	;下一次送给步进电机的值
+	MOV	SpeedNo,5	;第五级速度
+	CALL	Init8253
+	CALL	Init8259
+	CALL	INIT_8251
+	CALL	WriIntver
+	MOV	bChange,30
+	MOV	StepTime,30	;初始30分钟
+	MOV	Second,0	;初始秒为0
+	MOV	buffer,0	;显示缓冲器初始化 (秒个位)
+	MOV	buffer+1,0	;秒十位
+	MOV	buffer+2,0	;分个位
+	MOV	buffer+3,0	;分十位
+	MOV	buffer+4,10H	;分隔符（-）
+	MOV	AL,SpeedNo
+	MOV	buffer+5,AL	;显示速度级别
+	MOV	buffer+6,10H	;分隔符（-）
+	MOV	buffer+7,0	;显示转动方向 (0-正转 1-反转)
+	; 初始显示红灯停止
+	MOV	DX,ADDR_273
+	MOV	AL,RED
+	OUT	DX,AL
+	STI			; 开中断
+MAIN_LOOP:
+	LEA	SI,buffer
+	CALL	DisPlay8	; 刷新显示
+
+	; 串口查询与处理
+	MOV	DX, CTL_ADDR	; 串口状态端口
+	IN	AL, DX
+	TEST	AL, 02H		; 检查 RXRDY 位 (bit 1)
+	JZ	CHECK_KEYBOARD	; 无数据则跳转到键盘检测
+
+	; 有串口数据，读取并处理
+	CALL	Receive_Byte	; 读取串口数据到 AL
+	MOV	BL, AL		; 临时保存
+
+	; 检查功能键 (A-F)
+	CMP	BL, 'A'
+	JB	CHECK_KEYBOARD
+	CMP	BL, 'F'
+	JA	CHECK_KEYBOARD
+	SUB	BL, 'A'	; 转换为 0-5
+	MOV	AL, BL
+	ADD	AL, 10		; 转换为 10-15 (A-F)
+	JMP	IS_OPERATION	; 处理功能键
+
+CHECK_KEYBOARD:
+	; 检查键盘输入
+	CALL	GetKeyA		; 调用键盘扫描
+	CMP	AL,0FFH		; 0FFH表示无按键
+	JZ	CHECK_DISPLAY
+	; 有按键，处理按键
+	CMP	AL,10
+	JB	IS_NUMBER	; 0-9 数字键
+	; 功能键处理 (A-F 对应 10-15)
+IS_OPERATION:
+	; 功能键处理逻辑
+	CMP	AL,15
+	JA	MAIN_LOOP	; 大于F不处理
+	LEA	SI,DriverTab
+	SUB	AL,10		; 转为0-5索引
+	SHL	AL,1		; 乘以2（每个地址占2字节）
+	XOR	AH,AH
+	MOV	BX,AX
+	JMP	CS:[SI+BX]	; 跳转到对应功能
+
+IS_NUMBER:
+	; 数字键处理
+	CMP	RunFlag,1
+	JZ	CHECK_DISPLAY	; 运行中不允许修改时间
+	; 移位：个位→十位，新数字→个位
+	MOV	AH,buffer+2	; 原分钟个位
+	MOV	buffer+3,AH	; 分钟十位 = 原个位
+	MOV	buffer+2,AL	; 分钟个位 = 新数字
+	; 更新倒计时分钟值
+	MOV	AL,buffer+3
+	MOV	BL,10
+	MUL	BL
+	ADD	AL,buffer+2
+	MOV	StepTime,AL	; 新的分钟值
+	MOV	Second,0	; 秒重置为0
+	; 触发显示更新
+	MOV	ReDisplayFlag,1
+	JMP	CHECK_DISPLAY
+
+CHECK_DISPLAY:
+	CMP	ReDisplayFlag,0
+	JZ	MAIN_LOOP
+	MOV	ReDisplayFlag,0
+	CALL	LedDisplay	; 更新显示缓冲区
+	JMP	MAIN_LOOP
+
+; 功能键处理程序 ：加速 (A键)
+Speed_up:	
+	MOV	AL,SpeedNo
+	CMP	AL,9
+	JZ	Speed_up_END
+	INC	AL
+	MOV	SpeedNo,AL
+	MOV	buffer+5,AL
+	MOV	ReDisplayFlag,1
+	; 若运行中，更新延时参数
+	CMP	RunFlag,1
+	JNZ	Speed_up_END
+	LEA	BX,StepDelayTab
+	MOV	AL,SpeedNo
+	DEC	AL
+	XLAT
+	MOV	StepDelay,AL
+Speed_up_END:	
+	JMP	MAIN_LOOP
+
+; 功能键处理程序：减速 (B键)
+Speed_Down:	
+	MOV	AL,SpeedNo
+	CMP	AL,1
+	JZ	Speed_Down_END
+	DEC	AL
+	MOV	SpeedNo,AL	
+	MOV	buffer+5,AL
+	MOV	ReDisplayFlag,1
+	; 若运行中，更新延时参数
+	CMP	RunFlag,1
+	JNZ	Speed_Down_END
+	LEA	BX,StepDelayTab
+	MOV	AL,SpeedNo
+	DEC	AL
+	XLAT
+	MOV	StepDelay,AL
+Speed_Down_END:	
+	JMP	MAIN_LOOP
+
+; 功能键处理程序 ：转向控制 (C键)
+Direction:
+	CMP	bRatation,0
+	JZ	Clockwise
+	; 当前正转，改为反转
+	MOV	bRatation,0
+	MOV	buffer+7,1	; 显示反转
+	CMP	bFirst,0
+	JZ	AntiClockwise1
+	MOV	StepControl,91H
+	JMP	Direction_END
+AntiClockwise1:	
+	MOV	AL,StepControl
+	ROR	AL,2
+	MOV	StepControl,AL
+	JMP	Direction_END
+Clockwise:	
+	; 当前反转，改为正转
+	MOV	bRatation,1
+	MOV	buffer+7,0	; 显示正转
+	CMP	bFirst,0
+	JZ	Clockwise1
+	MOV	StepControl,33H
+	JMP	Direction_END
+Clockwise1:	
+	MOV	AL,StepControl
+	ROL	AL,2
+	MOV	StepControl,AL
+Direction_END:
+	; 若运行中，更新LED
+	CMP	RunFlag,1
+	JNZ	Direction_END1
+	CALL	LedLight
+Direction_END1:
+	MOV	ReDisplayFlag,1
+	JMP	MAIN_LOOP
+
+; 功能键处理程序 ： 启动运行 (D键)
+Exec:	
+	MOV	RunFlag,1	; 设置运行标志
+	MOV	bFirst,0
+	CALL	TakeStepTime	; 读取显示缓冲区的分钟值到StepTime
+	LEA	BX,StepDelayTab
+	MOV	AL,SpeedNo
+	DEC	AL		; 调整为0起始索引
+	XLAT
+	MOV	StepDelay,AL
+	CMP	AL,50
+	JNB	Exec1
+	MOV	AL,50
+Exec1:	
+	MOV	StartStepDelay,AL
+	MOV	StartStepDelay1,AL
+	CALL	LedLight	; 更新LED颜色
+	JMP	MAIN_LOOP
+
+; 功能键处理程序 ：重启 (E键)
+Reset:	
+	JMP	START
+
+; 功能键处理程序：停止运行 (F键)
+STOP:	
+	MOV	RunFlag,0	; 清除运行标志
+	CLI
+	PUSH	DX
+	PUSH	AX
+	PUSH	CX
+	MOV	CX,3
+	MOV	DX,ADDR_273
+THREE:	MOV	AL,XIANG
+	OUT	DX,AL
+	CALL	Delay1
+	MOV	AL,0FFH
+	OUT	DX,AL
+	CALL	Delay0
+	LOOP	THREE
+	MOV	AL,RED
+	OUT	DX,AL
+	POP	CX
+	POP	AX
+	POP	DX
+	STI
+	JMP	MAIN_LOOP
+
+; 中断服务程序：IR0 (定时器0) 步进电机控制
+TIMER0:	; IR0中断 - 步进电机控制
+	PUSH	AX
+	PUSH	DX
+	; 只有运行标志为1时才处理步进电机
+	CMP	RunFlag,0
+	JZ	TIMER0_END
+	DEC	StartStepDelay
+	JNZ	TIMER0_END
+	MOV	AL,StartStepDelay1
+	CMP	AL,StepDelay
+	JZ	TIMER0_2
+	DEC	AL
+	MOV	StartStepDelay1,AL
+TIMER0_2:	
+	MOV	StartStepDelay,AL
+	MOV	AL,StepControl
+	MOV	DX,PC_8255
+	OUT	DX,AL
+	CMP	bRatation,0
+	JNZ	TIMER0_3
+	ROR	AL,1		; 反转
+	JMP	TIMER0_4
+TIMER0_3:
+	ROL	AL,1		; 正转
+TIMER0_4:
+	MOV	StepControl,AL
+TIMER0_END:
+	MOV	DX,IO8259_0
+	MOV	AL,20H		; EOI命令
+	OUT	DX,AL
+	POP	DX
+	POP	AX
+	IRET
+
+; 转向切换辅助程序
+zhuanxiang:	
+	MOV	AutoFlag,1
+	JMP	Direction
+
+; 中断服务程序 ： IR1 (定时器1) 定时控制
+TIMER1:	; IR1中断 - 定时控制
+	PUSH	AX
+	PUSH	DX
+	; 只有运行标志为1时才处理倒计时
+	CMP	RunFlag,0
+	JZ	TIMER1_2
+	CMP	Second,0
+	JNZ	TIMER1_1
+	CMP	StepTime,0
+	JZ	STOP_TIMER1	; 时间到，停止运行
+	MOV	Second,60
+	DEC	StepTime
+TIMER1_1:
+	DEC	Second
+	DEC	bChange
+	JZ	zhuanxiang	; 时间到，切换转向
+TIMER1_2:
+	MOV	ReDisplayFlag,1
+	MOV	DX,IO8259_0
+	MOV	AL,20H		; EOI命令
+	OUT	DX,AL
+	POP	DX
+	POP	AX
+	IRET
+
+; 时间到停止运行
+STOP_TIMER1:
+	CALL	STOP		; 调用停止子程序
+	JMP	TIMER1_2
+
+; 子程序：LED颜色控制
+LedLight	PROC	NEAR
+	PUSH	DX
+	PUSH	AX
+	MOV	DX,ADDR_273
+	CMP	bRatation,1
+	JZ	LedLight1
+	MOV	AL,YELLOW	; 反转黄灯（0）
+	JMP	LedLight2
+LedLight1:	
+	MOV	AL,GREEN	; 正转绿灯（1）
+LedLight2:	
+	OUT	DX,AL
+	POP	AX
+	POP	DX
+	RET
+LedLight	ENDP
+
+; 子程序 ： 读取显示缓冲区的分钟值到StepTime
+TakeStepTime	PROC	NEAR
+	PUSH	AX
+	PUSH	BX
+	MOV	AL,buffer+3	; 分钟十位
+	MOV	BL,10
+	MUL	BL
+	ADD	AL,buffer+2	; 分钟个位
+	CMP	AL,0
+	JZ	TakeStepTime_1
+	MOV	StepTime,AL
+TakeStepTime_1:
+	POP	BX
+	POP	AX
+	RET
+TakeStepTime	ENDP
+
+; 子程序：更新显示缓冲区（倒计时）
+LedDisplay PROC	NEAR
+	PUSH    AX
+	PUSH    BX
+	; 更新分钟显示
+	MOV	AL,StepTime
+	MOV	BL,10
+	DIV	BL
+	MOV	buffer+3,AL	; 分钟的十位
+	MOV	buffer+2,AH	; 分钟的个位
+	; 更新秒显示
+	MOV	AL,Second
+	DIV	BL
+	MOV	buffer+1,AL	; 秒的十位
+	MOV	buffer,AH	; 秒的个位
+	; 速度和方向保持不变，无需更新
+	POP     BX
+	POP     AX
+	RET
+LedDisplay ENDP
+
+; 短延时子程序
+Delay0	PROC	NEAR
+	PUSH	CX
+	MOV	CX,30000
+Delay0_1:	
+	LOOP	Delay0_1
+	POP	CX
+	RET
+Delay0	ENDP
+
+; 长延时子程序
+Delay1	PROC 	NEAR
+	PUSH	CX
+	MOV	CX,2
+Delay11:	
+	CALL	Delay0
+	LOOP	Delay11
+	POP	CX
+	RET	
+Delay1	ENDP
+; 8253初始化
+Init8253	PROC	NEAR	
+	MOV	DX,Con_8253
+	MOV	AL,35H		; 00110101B T0控制字
+	OUT	DX,AL           ; 计数器T0设置在模式2
+	MOV	DX,T0_8253
+	MOV	AL,00H		; 低8位
+	OUT	DX,AL
+	MOV	AL,02H		; 高8位,初值200
+	OUT	DX,AL
+	MOV	DX,Con_8253
+	MOV	AL,77H      	; 01110111B T1控制字
+	OUT	DX,AL       	; 计数器T1设置在模式2
+	MOV	DX,T1_8253
+	MOV	AL,00H	    	; 低8位
+	OUT	DX,AL
+	MOV	AL,50H	    	; 高8位,初值5000
+	OUT	DX,AL
+	MOV	DX,W_8253_C	
+	MOV	AL,0B7H		; 10110111B 定时器2，16位计数，方式3
+	OUT	DX,AL	
+	MOV	DX,W_8253_T2	
+	MOV	AL,26H		; BCD码26
+	OUT	DX,AL	
+	MOV	AL,0	
+	OUT	DX,AL
+	RET
+Init8253	ENDP
+
+; 8259初始化
+Init8259	PROC	NEAR
+	MOV	DX,IO8259_0
+	MOV	AL,13H		; ICW1: 边沿触发，要ICW4，单片
+	OUT	DX,AL
+	MOV	DX,IO8259_1
+	MOV	AL,08H		; ICW2: 中断号从08H开始
+	OUT	DX,AL
+	MOV	AL,09H		; ICW4: 8086模式，自动EOI关闭
+	OUT	DX,AL
+	MOV	AL,0FCH		; OCW1: 开启IR0和IR1，屏蔽其他
+	OUT	DX,AL
+	RET
+Init8259	ENDP
+
+; 8251初始化
+INIT_8251	PROC	NEAR	
+	CALL	RESET_8251	
+	MOV	DX,CTL_ADDR	
+	MOV	AL,7EH		; 波特率系数为16，8个数据位，1个停止位，偶校验
+	OUT	DX,AL
+	CALL	DLTIME
+	MOV	AL,15H		; 允许接收和发送，DTR和RTS置位
+	OUT	DX,AL	
+	CALL	DLTIME
+	RET
+INIT_8251	ENDP
+
+; 8251复位
+Reset_8251	PROC	NEAR	
+	MOV	DX,CTL_ADDR	
+	MOV	AL,0	
+	OUT	DX,AL		; 向控制口写入"0"
+	CALL	DLTIME
+	OUT	DX,AL
+	CALL	DLTIME
+	OUT	DX,AL
+	CALL	DLTIME
+	MOV	AL,40H		; 向控制口写入复位字40H
+	OUT	DX,AL	
+	CALL	DLTIME
+	RET
+Reset_8251	ENDP
+
+; 串口延时子程序
+DLTIME	PROC	NEAR	
+	PUSH	CX
+	MOV	CX,1000
+DLTIME_LOOP:
+	NOP
+	LOOP	DLTIME_LOOP
+	POP	CX
+	RET
+DLTIME	ENDP
+
+; 串口接收函数
+Receive_Byte	PROC	NEAR	
+	MOV	DX, CTL_ADDR	; 状态端口
+Receive_Wait:
+	IN	AL, DX
+	TEST	AL, 02H		; 检查 RXRDY 位
+	JZ	Receive_Wait	; 等待数据就绪
+	MOV	DX, DATA_ADDR	; 数据端口
+	IN	AL, DX		; 读取数据
+	RET
+Receive_Byte	ENDP
+
+; 设置中断向量
+WriIntver	PROC	NEAR
+	PUSH	ES
+	PUSH	DI
+	XOR	AX,AX
+	MOV	ES,AX
+	; 设置IR0中断向量 (INT 08H)
+	MOV	DI,20H		; 08H * 4 = 20H
+	LEA	AX,TIMER0
+	STOSW			; 偏移地址
+	MOV	AX,CS
+	STOSW			; 段地址
+	; 设置IR1中断向量 (INT 09H)
+	MOV	DI,24H		; 09H * 4 = 24H
+	LEA	AX,TIMER1
+	STOSW
+	MOV	AX,CS
+	STOSW
+	POP	DI
+	POP	ES
+	RET
+WriIntver	ENDP
+
+	END	START
