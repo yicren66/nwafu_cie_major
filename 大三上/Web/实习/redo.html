@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <h1>课堂调查反馈单</h1>
+    <p>请填写下面的表单并进行提交</p>
+
+    <form action="https://m1.apifoxmock.com/m1/1893392-741482-default/form/evaluation" method="get">
+        <div>
+            <label for="name">姓名</label>
+            <input type="text" name="name" id="name" required/>
+        </div>
+
+        <div>
+            <label for="email">电子邮箱</label>
+            <input type="email" name="email" id="email" required/>
+        </div>
+
+        <fieldset>
+            <legend>课程评分(1-5分)</legend>
+            <div>1分<input type="radio" name="score" id="score1" ></div>
+            <div>2分<input type="radio" name="score" id="score2" ></div>
+            <div>3分<input type="radio" name="score" id="score3" checked></div>
+            <div>4分<input type="radio" name="score" id="score4" ></div>
+            <div>5分<input type="radio" name="score" id="score5" ></div>
+        </fieldset>
+
+        <fieldset>
+            <legend>课程建议</legend>
+            <div>
+                <textarea name="suggest" id="suggest" rows="10" cols="55" placeholder="请输入您对课程的建议……"></textarea>
+            </div>
+        </fieldset>
+
+        <div>
+            <button type="submit">提交反馈</button>
+            <button type="reset">重置</button>
+        </div>
+    </form>
+
+</body>
+</html>

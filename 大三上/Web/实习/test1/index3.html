@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <form action="https://mock.apifox.cn/m1/1893392-0-default/form/process1" method="get">
+        <fieldset>
+            <legend>个人信息</legend>
+            姓名：<input type="text" name="username" id="name"><br>
+            性别：男<input type="radio" name="gender" id="male" value="male">女<input type="radio" name="gender" id="female" value="female"><br>
+            出生日期:<input type="date" name="birthday" id="time"><br>
+            主要经历：<textarea name="history" id="history" cols="20" rows="5"></textarea><br>
+            兴趣爱好：<input type="checkbox" name="hobby" id="sing" value="sing"> 唱歌 <input type="checkbox" name="hobby" id="playball" value="playball"> 打球
+            <input type="checkbox" name="hobby" id="chess" value="chess"> 下棋 <input type="checkbox" name="hobby" id="online" value="online"> 上网 <input type="checkbox" name="hobby" id="shop" value="shop">购物
+        </fieldset>
+
+        <fieldset>
+            <legend>专业与课程</legend>
+            所学专业：<select name="course" id="c1">
+                <option value="c1">计算机及应用</option>
+                <option value="c2">计算机科学与技术</option>
+                <option value="c3">数据科学与大数据技术</option>
+                <option value="c4">软件工程</option>
+            </select><br>
+            <legend></legend>
+            最喜欢的课程：<select size="4" style="width: 100px; height: 80px;">
+                <option value="1">web</option>
+                <option value="2">计算机组成原理</option>
+                <option value="3">数据结构</option>
+                <option value="4">计算机网络</option>
+                <option value="5">操作系统</option>
+                <option value="6">数据库</option>
+            </select>
+
+            <div>
+                <button type="submit">提交</button>
+                <button type="reset">重填</button>
+            </div>
+
+        </fieldset>
+    </form>
+</body>
+</html>

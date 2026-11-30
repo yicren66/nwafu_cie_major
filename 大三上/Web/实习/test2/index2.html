@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #FFFFFF;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .book-cover {
+            max-width: 400px;
+            margin: 0 auto;
+            position: relative;
+            padding: 30px;
+            border: 1px solid #eeeeee;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .logo {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+        }
+        .logo img {
+            width: 45px;
+            height: auto;
+        }
+
+        .flower-container {
+            text-align: center;
+            margin: 25px 0;
+        }
+        .flower {
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .book-title {
+            font-size: 40px;
+            text-align: center;
+            margin: 20px;
+            color: #333333;
+            line-height: 1;
+        }
+
+        .green-text {
+            color: #398b3c;
+            font-size: 58px;
+        }
+
+        .green-text-max {
+            color: #398b3c;
+            font-size: 64px;
+        }
+
+        .subtitle {
+            font-size: 12px;
+            text-align: center;
+            color: #666666;
+            margin-bottom: 25px;
+        }
+
+        .book-description {
+            max-width: 300px;
+            right: 20px;
+            color: #333;
+            font-size: 10px;
+            line-height: 1.6;
+        }
+
+        .book-description ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .book-description li {
+            position: relative;
+            padding-left: 1.2em;
+            margin-bottom: 4px;
+        }
+
+        .book-description li::before {
+            content: " ";
+            position: absolute;
+            left: 0;
+            width: 10px;
+            height: 10px;
+            background-image: url(./实验2-实验素材/实验2-2/2-2/list-image.png);
+            background-position: center;
+            background-repeat: no-repeat;
+            background-size: contain;
+        }
+
+
+        .author-info {
+            text-align: right;
+            margin-bottom: 15px;
+        }
+        .author-info p {
+            font-size: 14px;
+            color: #333333;
+            margin: 3px 0;
+        }
+
+        .publisher {
+            position: absolute;
+            bottom: 5px;
+            right: 30px;
+            display: flex;
+            align-items: center; 
+            gap: 2px;         
+        }
+        .publisher-school img{
+            width: 60px;
+            height: auto;
+        }
+        .publisher-company {
+            font-size: 12px;
+            color: #333;
+        }
+
+        .edition {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100px;       
+            height: 100px;
+            background: white;   
+            clip-path: polygon(0 100%, 0 0, 100% 100%); 
+            overflow: hidden;
+            z-index: 1;
+        }
+
+        .edition::after {
+            content: "";
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: white;
+            clip-path: polygon(0 100%, 0 0, 100% 100%);
+            z-index: 1;
+            background: 
+                linear-gradient(
+                    45deg,
+                    transparent 30%,   
+                    #FF5722 31%,      
+                    #FF5722 69%,      
+                    transparent 70%   
+                );
+            }
+
+        .edition span {
+            position: absolute;
+            bottom: 22px;
+            left: 15px;
+            transform: rotate(45deg);
+            color: rgb(255, 255, 255);
+            font-weight: bold;
+            font-size: 20px;
+            z-index: 2;
+        }
+    </style>
+</head>
+<body>
+    <div class="book-cover">
+        <div class="logo">
+            <img src="./实验2-实验素材/实验2-2/2-2/pearson.png" alt="Pearson Logo">
+        </div>
+
+        <div class="flower-container">
+            <img src="./实验2-实验素材/实验2-2/2-2/lotus-3.jpg" alt="荷花" class="flower">
+        </div>
+        <p class="subtitle">Web Development & Design Foundations with HTML5, 7th Edition</p>
+        <h1 class="book-title">学习<span class="green-text">HTML</span><span class="green-text-max">5</span></h1>
+        
+        <div class="book-description">
+    <ul>
+        <li>网页设计与开发入门经典最新版</li>
+        <li>教育学科点网页设计专业精品教材</li>
+        <li>全面涵盖、深入讲解 HTML5 所有相关主题</li>
+        <li>知识点、配图讲解、100+动手练习、26 组课堂习题</li>
+        <li>由大专院校、新媒体、软件园区、教育培训、外资公司</li>
+        <li>检验入门、操作规范、旨在有效提高读者的实践能力</li>
+    </ul>
+</div>
+
+
+        <div class="author-info">
+            <p>Terry Felke-Morris 著</p>
+            <p>潘玉琪 译</p>
+        </div>
+
+        
+        <div class="publisher">
+            <div class="publisher-school">
+                <img src="./实验2-实验素材/实验2-2/2-2/tsinghua.png" alt="清华" width="80px">
+            </div>
+            <div class="publisher-company">
+                <p>出版社</p>
+            </div>
+        </div>
+        <div class="edition"><span>(第7版)</span></div>
+    </div>
+</body>
+</html>

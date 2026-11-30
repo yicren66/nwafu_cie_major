@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人信息卡片</title>
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+            font-family: 'Poppins', sans-serif;
+        }
+
+        .card {
+            width: 400px;
+            min-height: 500px;
+            background-color: #fff;
+            border-radius: 20px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+            padding: 30px 20px;
+            text-align: center;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            box-sizing: border-box;
+        }
+        
+        .avatar {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            object-fit: cover;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .avatar img {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            cursor: pointer;
+        }
+
+        .avatar img:hover {
+            transform: scale(1.12);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+        }
+
+        .name {
+            font-size: 22px;
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #333;
+        }
+
+        .title {
+            font-size: 15px;
+            color: #777;
+            margin-bottom: 18px;
+        }
+
+        .social-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;              
+            align-items: center;    
+            margin: 0 auto;
+            width: 100%;
+            max-width: 300px;
+            padding-top: 6px;
+        }
+
+        .social-icons {
+            display: flex;
+            align-items: center;   
+            gap: 12px;             
+            width: 100%;
+            background: rgba(0,0,0,0.02);
+            padding: 8px 12px;
+            border-radius: 12px;
+            box-sizing: border-box;
+        }
+
+        .social-icons img {
+            width: 38px;
+            height: 38px;
+            flex: 0 0 38px;
+            border-radius: 50%;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            cursor: pointer;
+        }
+
+        .social-icons span {
+            letter-spacing: 0.3px;
+            font-weight: 500; 
+            color: #333;
+            font-size: 14px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .social-icons img:hover {
+            transform: scale(1.12);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <img src="./实验2-实验素材/图片1.jpg" alt="头像" class="avatar">
+        <h2 class="name">任一驰</h2>
+        <p class="title">计算机科学与技术</p>
+
+        <div class="social-list">
+            <div class="social-icons">
+                <img src="./实验2-实验素材/qq-1.png" onmouseover="this.src='./实验2-实验素材/qq-2.png'" onmouseout="this.src='./实验2-实验素材/qq-1.png'" alt="QQ" >
+                <span>QQ:210224532</span>
+            </div>
+            <div class="social-icons">
+                <img src="./实验2-实验素材/linkedin-1.png" onmouseover="this.src='./实验2-实验素材/linkedin-2.png'" onmouseout="this.src='./实验2-实验素材/linkedin-1.png'" alt="linkedin">
+                <span>LINK：yic_ren@foxmail.com</span>
+            </div>
+            <div class="social-icons">
+                <img src="./实验2-实验素材/wechat-1.png" onmouseover="this.src='./实验2-实验素材/wechat-2.png'" onmouseout="this.src='./实验2-实验素材/wechat-1.png'" alt="wechat">
+                <span>WeChat:15691745201</span>
+            </div>
+            <div class="social-icons">
+                <img src="./实验2-实验素材/dingding-1.png" onmouseover="this.src='./实验2-实验素材/dingding-2.png'" onmouseout="this.src='./实验2-实验素材/dingding-1.png'" alt="dingding">
+                <span>Ding:15691745201</span>
+            </div>
+            <div class="social-icons">
+                <img src="./实验2-实验素材/weibo-1.png" onmouseover="this.src='./实验2-实验素材/weibo-2.png'" onmouseout="this.src='./实验2-实验素材/weibo-1.png'" alt="weibo">
+                <span>Weibo:210224532</span>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>

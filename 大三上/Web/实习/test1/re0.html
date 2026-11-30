@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>周杰伦 - 艺人页面</title>
+    <style>
+        /* 页面全局样式 */
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            font-family: "Microsoft Yahei", sans-serif;
+            color: #333;
+        }
+        /* 容器：控制页面宽度 */
+        .container {
+            width: 800px;
+        }
+
+        /* 艺人信息模块 */
+        .artist-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 10px 0;
+            margin-bottom: 20px;
+        }
+        .artist-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .artist-desc h2 {
+            margin: 0 0 8px 0;
+            font-size: 20px;
+        }
+        .artist-desc p {
+            margin: 0 0 8px 0;
+            font-size: 14px;
+            color: #666;
+            line-height: 1.4;
+        }
+        .artist-stats {
+            font-size: 14px;
+            color: #999;
+            margin-bottom: 10px;
+        }
+        .artist-buttons button {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            margin-right: 8px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .btn-play {
+            background-color: #f5c518;
+            color: #000;
+        }
+        .btn-follow {
+            background-color: #ff2d55;
+            color: #fff;
+        }
+
+        /* 热门歌曲模块 */
+        .song-section {
+            margin-bottom: 30px;
+        }
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 8px;
+        }
+        .section-header h3 {
+            margin: 0;
+            font-size: 16px;
+            color: #333;
+        }
+        .section-header .more {
+            font-size: 12px;
+            color: #999;
+            text-decoration: none;
+        }
+        /* 歌曲表格 */
+        .song-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+        .song-table th, .song-table td {
+            padding: 8px 0;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+        .song-table th {
+            color: #999;
+            font-weight: normal;
+        }
+        .song-table td {
+            color: #666;
+        }
+        .song-table td:last-child {
+            text-align: right;
+        }
+
+        /* 专辑模块（示例，可补充样式） */
+        .album-section {
+            border-top: 1px solid #eee;
+            padding-top: 10px;
+        }
+        .album-section-sub0{
+            display: flex;
+            margin-top: 10px;
+            width: 800px;
+        }
+        .album-section-sub{
+            display: flex;
+            margin-top: 10px;
+            width: 400px;
+        }
+        .album-section-sub img{
+            width: 100px;
+            height: 100px;
+        }.album-section-sub-content{
+            font-size: 14px;
+            color: #666;
+        }
+
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 艺人信息 -->
+        <div class="artist-info">
+            <img class="artist-avatar" src="./实验1/jay/images/202207131608159472.jpg" alt="周杰伦">
+            <div class="artist-desc">
+                <h2>周杰伦</h2>
+                <p>周杰伦（Jay Chou），1979年1月18日出生于台湾省新北市，华语流行男歌手、演员、词曲创作人、MR及电影导演、编剧及制作人。</p>
+                <div class="artist-stats">单曲 399 | 专辑 31</div>
+                <div class="artist-buttons">
+                    <button class="btn-play">播放歌手所有歌曲</button>
+                    <button class="btn-follow">关注</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 热门歌曲 -->
+        <div class="song-section">
+            <div class="section-header">
+                <h3>热门歌曲</h3>
+                <a href="#" class="more">更多>></a>
+            </div>
+            <table class="song-table">
+                <thead>
+                    <tr style="background-color: rgb(243, 242, 242);">
+                        <th>歌曲</th>
+                        <th>专辑</th>
+                        <th>时长</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1 不爱我就拉倒</td>
+                        <td>不爱我就拉倒</td>
+                        <td>04:05</td>
+                    </tr>
+                    <tr style="background-color: rgb(243, 242, 242);">
+                        <td>2 等你下课(with 杨瑞代)</td>
+                        <td>等你下课</td>
+                        <td>04:30</td>
+                    </tr>
+                    <tr>
+                        <td>3 惊叹号(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>03:16</td>
+                    </tr>
+                    <tr style="background-color: rgb(243, 242, 242);">
+                        <td>4 最后的战役(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>04:09</td>
+                    </tr>
+                    <tr>
+                        <td>5 龙拳(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>03:29</td>
+                    </tr>
+                    <tr style="background-color: rgb(243, 242, 242);">
+                        <td>6 天台(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>01:48</td>
+                    </tr>
+                    <tr>
+                        <td>7 打架舞(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>00:49</td>
+                    </tr>
+                    <tr style="background-color: rgb(243, 242, 242);">
+                        <td>8 快门慢舞(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>02:03</td>
+                    </tr>
+                    <tr>
+                        <td>9 哪里都是你(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>04:37</td>
+                    </tr>
+                    <tr style="background-color: rgb(243, 242, 242);">
+                        <td>10 不能说的秘密(Live)</td>
+                        <td>周杰伦魔天伦世界巡回演唱会</td>
+                        <td>04:57</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 专辑模块（示例） -->
+        <div class="album-section">
+            <div class="section-header">
+                <h3>专辑</h3>
+                <a href="#" class="more">更多>></a>
+            </div>
+            <hr weight="3" color=orange>
+            <div class="album-section-sub0">
+            <div class="album-section-sub">
+                <img src="./实验1/jay/images/202207131608159472.jpg" alt="专辑封面">
+                <div class="album-section-sub-content">
+                    <p>不爱我就拉到<br>语言：国语<br>发行时间：2001年9月20日<br>唱片公司：杰威尔音乐有限公司</p>
+                </div>
+            </div>
+
+            <div class="album-section-sub">
+                <img src="./实验1/jay/images/202207131608159472.jpg" alt="专辑封面">
+                <div class="album-section-sub-content">
+                    <p>不爱我就拉到<br>语言：国语<br>发行时间：2001年9月20日<br>唱片公司：杰威尔音乐有限公司</p>
+                </div>
+            </div>
+            </div>
+
+            <hr weight="3" color=orange>
+            <div class="album-section-sub0">
+            <div class="album-section-sub">
+                <img src="./实验1/jay/images/202207131608159472.jpg" alt="专辑封面">
+                <div class="album-section-sub-content">
+                    <p>不爱我就拉到<br>语言：国语<br>发行时间：2001年9月20日<br>唱片公司：杰威尔音乐有限公司</p>
+                </div>
+            </div>
+
+            <div class="album-section-sub">
+                <img src="./实验1/jay/images/202207131608159472.jpg" alt="专辑封面">
+                <div class="album-section-sub-content">
+                    <p>不爱我就拉到<br>语言：国语<br>发行时间：2001年9月20日<br>唱片公司：杰威尔音乐有限公司</p>
+                </div>
+            </div>
+            </div>
+
+            <hr weight="3" color=orange>
+            <div class="album-section-sub0">
+            <div class="album-section-sub">
+                <img src="./实验1/jay/images/202207131608159472.jpg" alt="专辑封面">
+                <div class="album-section-sub-content">
+                    <p>不爱我就拉到<br>语言：国语<br>发行时间：2001年9月20日<br>唱片公司：杰威尔音乐有限公司</p>
+                </div>
+            </div>
+
+            <div class="album-section-sub">
+                <img src="./实验1/jay/images/202207131608159472.jpg" alt="专辑封面">
+                <div class="album-section-sub-content">
+                    <p>不爱我就拉到<br>语言：国语<br>发行时间：2001年9月20日<br>唱片公司：杰威尔音乐有限公司</p>
+                </div>
+            </div>
+            </div>
+            <hr weight="3" color=orange>
+        </div>
+    </div>
+</body>
+</html>
