@@ -15,3 +15,9 @@ captures/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# 第三方依赖库（请自行下载）
+大三上/数值分析/test/test1/eigen-5.0.0/
+
+# 编译生成的可执行文件
+*.exe
